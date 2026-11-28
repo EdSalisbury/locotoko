@@ -22,6 +22,12 @@ import {
   toClientErrors,
   ebayErrorToClientErrors,
 } from "./listing-problems";
+import { EbayConditionService } from "../ebay-condition/ebay-condition.service";
+import {
+  buildConditionDescriptors,
+  ConditionWithDescriptors,
+  UNGRADED_CONDITION_ID,
+} from "../ebay-condition/card-condition";
 
 @Injectable()
 export class EbayListingService {
@@ -32,7 +38,27 @@ export class EbayListingService {
     private prisma: PrismaService,
     private ebay: EbayService,
     private config: ConfigService,
+    private conditions: EbayConditionService,
   ) { }
+
+  // The card condition part of the request: only for an Ungraded item in a
+  // category that takes a card condition (eBay's condition list says so, or
+  // it's a known card category), never for anything else.
+  private async conditionDescriptors(item: {
+    ebayCategoryId: number;
+    ebayConditionId: number;
+    ebayCardConditionValueId: number | null;
+  }) {
+    let conditions: ConditionWithDescriptors[] | null = null;
+    if (item.ebayCardConditionValueId && item.ebayConditionId === UNGRADED_CONDITION_ID) {
+      try {
+        conditions = JSON.parse((await this.conditions.getConditions(item.ebayCategoryId)) || "[]");
+      } catch (e) {
+        this.logger.warn(`Couldn't read eBay's conditions for category ${item.ebayCategoryId}: ${e?.message ?? e}`);
+      }
+    }
+    return buildConditionDescriptors(item, conditions);
+  }
 
   async createEbayListing(dto: CreateEbayListingDto) {
     // Get the item with acquisition for SKU generation
@@ -67,21 +93,14 @@ export class EbayListingService {
       }
 
       let shippingPolicy = this.config.get("EBAY_SHIPPING_POLICY_ID");
+      const conditionDescriptors = await this.conditionDescriptors(item);
 
       let request = {
         Item: {
           Title: item.title + "-" + item.id.slice(-4),
           SKU: buildEbaySku(item.location, item.acquisition?.name ?? null),
           ConditionID: item.ebayConditionId,
-          ...(item.ebayConditionId === 4000 &&
-            item.ebayCardConditionValueId && {
-              ConditionDescriptors: {
-                ConditionDescriptor: {
-                  Name: "40001",
-                  Value: item.ebayCardConditionValueId.toString(),
-                },
-              },
-            }),
+          ...conditionDescriptors,
           Description: {
             __cdata: item.description.replaceAll("\n", "<br />\n"),
           },
@@ -201,6 +220,7 @@ export class EbayListingService {
       }
 
       let shippingPolicy = this.config.get("EBAY_SHIPPING_POLICY_ID");
+      const conditionDescriptors = await this.conditionDescriptors(item);
 
       let request = {
         Item: {
@@ -208,15 +228,7 @@ export class EbayListingService {
           Title: item.title + "-" + item.id.slice(-4),
           SKU: buildEbaySku(item.location, item.acquisition?.name ?? null),
           ConditionID: item.ebayConditionId,
-          ...(item.ebayConditionId === 4000 &&
-            item.ebayCardConditionValueId && {
-              ConditionDescriptors: {
-                ConditionDescriptor: {
-                  Name: "40001",
-                  Value: item.ebayCardConditionValueId.toString(),
-                },
-              },
-            }),
+          ...conditionDescriptors,
           ItemSpecifics: this.getSpecificArray(item.specifics),
           Description: {
             __cdata: item.description.replaceAll("\n", "<br />\n"),

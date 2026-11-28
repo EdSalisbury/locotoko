@@ -75,7 +75,7 @@
             @update:model-value="$emit('change-specifics')"
           />
         </b-col>
-        <b-col v-if="parseInt(form.ebayConditionId) === 4000" xs="3" class="m-0 ps-0 pe-2">
+        <b-col v-if="showCardCondition" xs="3" class="m-0 ps-0 pe-2">
           <SelectInput
             v-model="form.ebayCardConditionValueId"
             label="Card Condition"
@@ -219,6 +219,9 @@ export default {
     acquisitions: { type: Array, default: () => [] },
     conditions: { type: Array, default: () => [] },
     ebayCardConditionOptions: { type: Array, default: () => [] },
+    // Only trading card singles set to Ungraded take a card condition; the
+    // page decides (cardCondition.js) and the box isn't there otherwise.
+    showCardCondition: { type: Boolean, default: false },
     shippingTypeOptions: { type: Array, default: () => [] },
   },
   emits: [

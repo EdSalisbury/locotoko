@@ -6,6 +6,9 @@ interface ItemCondition {
   conditionId: string;
   conditionDescription: string;
   conditionHelpText?: string;
+  // Extra details eBay asks for with this condition, such as "Card
+  // Condition" (40001) for Ungraded trading card singles.
+  conditionDescriptors?: { conditionDescriptorId: string }[];
 }
 
 @Injectable()
@@ -40,6 +43,9 @@ export class EbayConditionService {
         return JSON.stringify(conditions.map((c) => ({
           ID: c.conditionId,
           DisplayName: c.conditionDescription,
+          ...(c.conditionDescriptors?.length && {
+            Descriptors: c.conditionDescriptors.map((d) => String(d.conditionDescriptorId)),
+          }),
         })));
       }
 
