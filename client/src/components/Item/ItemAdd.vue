@@ -38,7 +38,7 @@ import ItemForm from "./ItemForm.vue";
 import api from "@/api";
 import util from "@/util";
 import { returnPath } from "@/listView";
-import { takesCardCondition } from "@/cardCondition";
+import { CARD_CONDITION_OPTIONS, takesCardCondition } from "@/cardCondition";
 import axios from "axios";
 
 export default {
@@ -145,12 +145,7 @@ export default {
       }
     }
     this.acquisitions = await util.getAcquisitionOptions(token);
-    this.ebayCardConditionOptions = [
-      { value: "400010", text: "Mint/Unplayed" },
-      { value: "400015", text: "Lightly Played" },
-      { value: "400016", text: "Moderately Played" },
-      { value: "400017", text: "Heavily Played" },
-    ];
+    this.ebayCardConditionOptions = CARD_CONDITION_OPTIONS;
     this.updateCalculatedShipping();
   },
   methods: {

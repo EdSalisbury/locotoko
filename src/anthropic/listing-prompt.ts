@@ -5,6 +5,8 @@
 // that didn't check out, a category or field left blank, a lookup that
 // didn't help) stay out of it.
 
+import { LEGACY_UNCONFIRMED_PREFIX, UNCONFIRMED_PREFIX } from "../draft/completeness";
+
 const PROCESS_NOTE_PATTERNS: RegExp[] = [
   // Locotoko's own remarks on Claude's answer (see parseIdentification).
   /left blank/i,
@@ -36,9 +38,16 @@ function noteLines(notes: string | string[] | null | undefined): string[] {
 }
 
 // The notes worth telling the writing about, from either a list or the saved
-// newline-separated text.
+// newline-separated text. A piece the photos couldn't settle, saved in the
+// older "not shown" wording, is passed on in the current leave-it-out one.
 export function itemFacts(notes: string | string[] | null | undefined): string[] {
-  return noteLines(notes).filter((line) => !isProcessNote(line));
+  return noteLines(notes)
+    .filter((line) => !isProcessNote(line))
+    .map((line) =>
+      line.startsWith(LEGACY_UNCONFIRMED_PREFIX)
+        ? `${UNCONFIRMED_PREFIX}${line.slice(LEGACY_UNCONFIRMED_PREFIX.length)}`
+        : line,
+    );
 }
 
 // Facts a web search confirmed while identifying (identifyLookups: one
@@ -51,10 +60,10 @@ export function lookedUpFacts(lookups: string | string[] | null | undefined): st
 export function itemFactsSection(facts: string[], lookedUp: string[] = []): string {
   const parts: string[] = [];
   if (facts.length) {
-    parts.push(`Facts about this particular item, read from its photos:
+    parts.push(`Facts about this particular item:
 ${facts.map((fact) => `- ${fact}`).join("\n")}
 
-Use these facts: the title and description must reflect them wherever a buyer would care (a rental copy, stickers or labels, writing, wear or damage, what's included or missing), and must not claim anything they contradict (for example, don't call a rental case "original case" or an item "complete" when something is missing).`);
+Use these facts: the title and description must reflect them wherever a buyer would care (a rental copy, stickers or labels, writing, wear or damage, what's included or missing), and must not claim anything they contradict (for example, don't call a rental case "original case" or an item "complete" when something is missing). Some were noted while looking at the photos and say so ("the photos show", "it looks like", "no scratches are visible in the photos"): write them as plain facts about the item (say "no visible scratches", not "no scratches are visible in the photos"). Identifying details (catalog or product codes, copyright years, serials, printing notes) are not wear and never go under "Condition:". They can go in the title or the specifics, and a disc's or cartridge's serial can name it under "What's included:"; in the intro, only one a buyer cares about (the region, the edition). Leave the rest out of the description.`);
   }
   if (lookedUp.length) {
     parts.push(`Facts about this item looked up on the web (the site each came from is in brackets; don't mention the sites in the listing):
@@ -73,20 +82,28 @@ Title (80 characters at most):
 
 Description, as plain text in this order (no HTML, no Markdown, no emoji):
 1. One short intro paragraph with a light collector or enthusiast angle. Not a sales pitch.
-2. "What's included:" then a bullet list ("- " bullets) with quantities spelled out ("1x", "3x", "Lot of 5"), matching what the details say is there.
-3. "Condition:" then the plain wear level, with every defect or notable mark called out (rental stickers, names written on covers, damage), and a pointer to the photos.
+2. "What's included:" then a bullet list ("- " bullets, never emoji) with quantities spelled out ("1x", "3x", "Lot of 5"), matching what the details say is there. Markings the item comes with from the factory (a bundle's "Not for individual sale" stickers on its inner cases) are described here, as part of what the item is.
+3. "Condition:" then the plain wear level and, one by one, every defect: wear, damage, writing, missing or replaced pieces, store inserts and rental or replacement packaging. Nothing else belongs here: no codes, copyright years, serials or other identifying details, and no factory markings that come with every copy. End it with exactly "See photos for details."
 4. "Perfect for:" then one short line on who'd want it (collectors, retro gamers and so on).
-5. A closing line inviting questions and pointing to the photos.
+5. A closing line inviting questions. Don't mention the photos again.
 Put a blank line between sections.
 
+The seller's voice:
+- Write as the seller describing the item in hand: state what's true of this copy as plain facts, in sentences like "Standard black-label release (not Greatest Hits)." or "Manual included." (these show the style only; say only what the details here say about this item).
+- Never describe the photos instead of the item: no "it looks like", "appears to be", "the photos show", "shown from both sides", "visible in the photos", "pictured" or "photos are of the actual item". The only mention of the photos is the one "See photos for details." that ends "Condition:".
+- Leave out whatever the details can't confirm. Don't hedge it and don't say it isn't shown: just don't mention it.
+
 Facts only:
-- State only what the details here give you: the prompt, the item specifics, the facts read from the photos and the facts looked up on the web. Leave out anything you can't find in them rather than guessing, including trivia, history, reputation, "tested" or "working" claims and contents nobody listed.
-- When nothing says what condition it's in or what's included, say only what the details support and point to the photos.
-- Never call an item complete, "CIB" or "complete in case" unless the facts say every piece was seen in the photos. Otherwise say what's there, worded the way the facts word it (such as "Disc and Case, No Manual"), and list only what's there under "What's included:".
+- State only what the details here give you: the prompt, the item specifics, the facts about the item and the facts looked up on the web. Leave out anything you can't find in them rather than guessing, including trivia, history, reputation and contents nobody listed.
+- Tested and cleaned: the store tests what can be tested and cleans everything. Say so where the global rules call for it, unless the details say otherwise (untested, for parts or not working, visually graded only, not play-tested): then say what they say instead, and never claim it was tested.
+- When nothing says what condition it's in or what's included, say only what the details support.
+- Never call an item complete, "CIB" or "complete in case" unless the facts say every piece is there. Otherwise say what's there, worded the way the facts word it (such as "Disc and Case, No Manual"), and list only what's there under "What's included:".
 - A store's insert (GameStop, EB Games), a rental case (Blockbuster, Hollywood Video) or a generic replacement case isn't the original packaging: say so plainly under "Condition:" (never as "stickers"), and never call it the original case or artwork.
 
 Tone:
-- Friendly and plain. No exclamation-point hype, no superlatives ("classic", "legendary", "must-have", "fantastic opportunity", "don't miss out") and no emoji anywhere.`;
+- Friendly and plain. No exclamation-point hype, no superlatives ("classic", "legendary", "must-have", "fantastic opportunity", "don't miss out") and no emoji anywhere, in the title or the description.
+
+These rules win over the global rules wherever the two disagree (emoji, hype, long sales exposition, repeating the photo pointer).`;
 
 // The writing's answer, as structured output (output_config.format) in the
 // Messages API: title, description and specifics.
@@ -130,10 +147,43 @@ export function parseListingAnswer(content: { type: string; text?: string }[]): 
   throw new Error("No listing in Claude's answer");
 }
 
+// Takes emoji out of a written title or description, whatever the global
+// rules asked for. ©, ® and ™ count as pictographs in Unicode but stay: they
+// belong to product names. An emoji used as a bullet becomes a "- " bullet.
+const EMOJI_CHAR = String.raw`(?:(?![©®™])\p{Extended_Pictographic}|[\u{1F1E6}-\u{1F1FF}\u{1F3FB}-\u{1F3FF}️‍⃣])`;
+const HAS_EMOJI = new RegExp(EMOJI_CHAR, "u");
+const ALL_EMOJI = new RegExp(EMOJI_CHAR, "gu");
+const LEADING_EMOJI = new RegExp(String.raw`^\s*${EMOJI_CHAR}+\s+(?=\S)`, "u");
+
+function stripEmojiLine(line: string, bullets: boolean): string {
+  if (!HAS_EMOJI.test(line)) {
+    return line;
+  }
+  const lead = LEADING_EMOJI.exec(line);
+  const rest = lead ? line.slice(lead[0].length) : line;
+  const cleaned = rest.replace(ALL_EMOJI, "").replace(/[ \t]{2,}/g, " ").trim();
+  // An emoji bullet becomes "- "; a heading such as "🎮 What's Included:" gets none.
+  return bullets && lead && cleaned && !cleaned.endsWith(":") ? `- ${cleaned}` : cleaned;
+}
+
+// bullets: turn a line's leading emoji into a "- " bullet (descriptions; a
+// title just loses it).
+export function stripEmoji<T extends string | null | undefined>(text: T, bullets = false): T {
+  if (typeof text !== "string") {
+    return text;
+  }
+  return text
+    .split("\n")
+    .map((line) => stripEmojiLine(line, bullets))
+    .join("\n") as T;
+}
+
 // The system and user prompts for writing an item's title, description and
 // specifics. Plain functions (no NestJS or SDK), so they can be unit tested.
 export function listingSystemPrompt(listingRules: string): string {
-  return `You write eBay listings for a small resale store. Follow these global rules: ${listingRules}.
+  return `You write eBay listings for a small resale store, in the seller's voice. Follow these global rules: ${listingRules}.
+
+Where the global rules disagree with the listing standard in the request (emoji, hype, sales exposition, mentioning the photos more than once), follow the standard. Never use emoji.
 
 IMPORTANT: You must respond with ONLY valid JSON. No markdown, no code blocks, no explanations. Just the raw JSON object.`;
 }

@@ -20,4 +20,31 @@ export const takesCardCondition = (categoryId, conditionId, conditions) => {
   return (ungraded?.descriptors || []).map(String).includes(CARD_CONDITION_DESCRIPTOR_ID);
 };
 
-export default { takesCardCondition };
+// eBay's card conditions for an Ungraded card single (the Card Condition dropdown).
+export const CARD_CONDITION_OPTIONS = [
+  { value: "400010", text: "Mint/Unplayed" },
+  { value: "400015", text: "Lightly Played" },
+  { value: "400016", text: "Moderately Played" },
+  { value: "400017", text: "Heavily Played" },
+];
+
+// An item's condition by name, as its category's Condition dropdown shows it
+// ("Very Good"); an Ungraded card adds its card condition ("Ungraded
+// (Lightly Played)"). The stored value stays the ID; when the name isn't
+// known (eBay's list didn't come in), the ID is shown as before.
+export const conditionName = (item, conditions) => {
+  const id = Number(item?.ebayConditionId) || 0;
+  const name = (conditions || []).find((condition) => Number(condition.value) === id)?.text;
+  if (!name) {
+    return id ? String(id) : "None";
+  }
+  if (takesCardCondition(item?.ebayCategoryId, id, conditions)) {
+    const card = CARD_CONDITION_OPTIONS.find((option) => Number(option.value) === Number(item?.ebayCardConditionValueId));
+    if (card) {
+      return `${name} (${card.text})`;
+    }
+  }
+  return name;
+};
+
+export default { takesCardCondition, conditionName, CARD_CONDITION_OPTIONS };

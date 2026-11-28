@@ -238,7 +238,7 @@ describe("drafts from photos", () => {
     await service.idle();
     expect(anthropic.generateListing).toHaveBeenCalledTimes(2);
     const [, , firstNotes] = anthropic.generateListing.mock.calls[0] as any[];
-    expect(firstNotes).toContain("Missing (the photos show it isn't there): lyric insert");
+    expect(firstNotes).toContain("Missing (confirmed not there): lyric insert");
     const [, , retryNotes] = anthropic.generateListing.mock.calls[1] as any[];
     expect(retryNotes.at(-1)).toContain("call it: No Lyric Insert");
     expect(prisma.items[0].title).toBe("The Velvet Tides Midnight Harbor LP 1976, No Lyric Insert");
