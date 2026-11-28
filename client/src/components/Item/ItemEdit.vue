@@ -312,6 +312,9 @@ async generatePrompt() {
         const enrichedPrompt = await this.enrichPromptWithScryfall(this.form.prompt);
         const payload = {
           prompt: enrichedPrompt,
+          // What was read from a Lucida draft's photos; the server passes on
+          // the notes about the item itself as facts for the writing.
+          notes: this.form.identifyNotes || undefined,
         };
 
           // 🔥 Ensure specifics is an array of { key, value }

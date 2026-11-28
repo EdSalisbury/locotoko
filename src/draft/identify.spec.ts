@@ -2,6 +2,7 @@ import {
   buildCategoryChoices,
   describeCategoryChoices,
   describeCategoryDetails,
+  generationNotes,
   generationPrompt,
   mergeSpecifics,
   parseIdentification,
@@ -169,7 +170,7 @@ describe("filling the draft like Add Item", () => {
   });
 
   it("hands the title generation what Claude found, never Locotoko's remarks", () => {
-    const prompt = generationPrompt({
+    const identification = {
       item: "Midnight Harbor LP",
       categoryId: 176985,
       templateName: null,
@@ -179,7 +180,8 @@ describe("filling the draft like Add Item", () => {
       upc: "036000291452",
       readings: ["Catalog number VT-1976"],
       notes: ["Claude suggested category 1"],
-    });
-    expect(prompt).toBe("Midnight Harbor LP\nUPC: 036000291452\nAlso read on the item: Catalog number VT-1976");
+    };
+    expect(generationPrompt(identification)).toBe("Midnight Harbor LP\nUPC: 036000291452");
+    expect(generationNotes(identification)).toEqual(["Catalog number VT-1976"]);
   });
 });

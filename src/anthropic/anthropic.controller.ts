@@ -8,8 +8,10 @@ export class AnthropicController {
     constructor(private readonly anthropicService: AnthropicService) { }
 
     @Post("")
-    async generateListing(@Body() body: { prompt: string; specifics: { key: string; value: string }[] }) {
+    async generateListing(
+        @Body() body: { prompt: string; specifics: { key: string; value: string }[]; notes?: string | string[] },
+    ) {
         // ✅ Controller only forwards request
-        return this.anthropicService.generateListing(body.prompt, body.specifics);
+        return this.anthropicService.generateListing(body.prompt, body.specifics, body.notes);
     }
 }

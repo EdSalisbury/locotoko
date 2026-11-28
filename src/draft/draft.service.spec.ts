@@ -139,6 +139,14 @@ describe("drafts from photos", () => {
     // Never a price.
     expect(item.price).toBe("0.00");
 
+    // The title and description writing gets what was read but not placed.
+    const [, , notes] = anthropic.generateListing.mock.calls[0] as any[];
+    expect(notes).toEqual([
+      "Catalog number VT-1976 on the spine",
+      "Small seam split at the top of the sleeve",
+      "Pressing Plant: Harbor Sound",
+    ]);
+
     // One conversation: both turns carry the photos, sent once each as images.
     expect(anthropic.createMessage).toHaveBeenCalledTimes(2);
     const firstCall = (anthropic.createMessage.mock.calls[0] as any[])[0];
