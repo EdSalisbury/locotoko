@@ -3,132 +3,27 @@
     <b-card-title>Add Item</b-card-title>
     <b-card-body>
       <b-form @submit="onSubmit">
-        <b-container fluid class="m-0 p-0">
-          <b-row class="m-0 p-0">
-            <b-col xs="6" class="m-0 ps-0 pe-2">
-              <SelectInput
-                v-model="form.templateId"
-                label="Template"
-                :options="templateOptions"
-                @update:model-value="changeTemplate"
-              />
-            </b-col>
-            <b-col xs="6" class="m-0 p-0">
-              <TextInput v-model="form.upc" label="UPC" @update:model-value="lookupProduct" @keydown.enter.prevent />
-            </b-col>
-          </b-row>
-        </b-container>
-        <b-container fluid class="m-0 p-0">
-          <b-row class="m-0 pt-2">
-            <b-col xs="6" class="m-0 ps-0 pe-2">
-              <SelectInput v-model="form.listingUserId" label="Listing User" :options="users" />
-            </b-col>
-            <b-col xs="6" class="m-0 ps-0 pe-0">
-              <SelectInput v-model="form.ownerId" label="Item Owner" :options="owners" :required="true" />
-            </b-col>
-          </b-row>
-        </b-container>
-        <EbayCategoryChooser :key="form.ebayCategoryId" v-model="form.ebayCategoryId" @update:model-value="changeCategory" />
-
-        <b-container fluid class="p-0">
-          <b-row class="m-0 p-0">
-            <b-col xs="3" class="m-0 ps-0 pe-2">
-              <SelectInput
-                v-model="form.ebayConditionId"
-                label="Condition"
-                :options="conditions"
-                @update:model-value="changeSpecifics"
-              />
-            </b-col>
-            <b-col v-if="parseInt(form.ebayConditionId) === 4000" xs="3" class="m-0 ps-0 pe-2">
-              <SelectInput
-                v-model="form.ebayCardConditionValueId"
-                label="Card Condition"
-                :options="ebayCardConditionOptions"
-              />
-            </b-col>
-            <b-col xs="3" class="m-0 ps-0 pe-2">
-              <TextInput v-model="form.quantity" label="Quantity" />
-            </b-col>
-            <b-col xs="3" class="m-0 ps-0 pe-2">
-              <TextInput v-model="form.price" label="Price" />
-            </b-col>
-            <b-col xs="3" class="m-0 p-0">
-              <SelectInput v-model="form.acquisitionId" label="Acquisition" :options="acquisitions" />
-            </b-col>
-          </b-row>
-        </b-container>
-
-        <SpecificInput v-model="form.specifics" @update:model-value="changeSpecifics" />
-
-        <b-container fluid class="section">
-          <b-row>
-            <b-col cols="11">
-              <h1>Prompt</h1>
-              <b-form-textarea v-model="form.prompt" rows="2" max-rows="10" />
-            </b-col>
-            <b-col>
-              <b-button variant="primary" style="margin-top: 10px" @click="generatePrompt">Generate</b-button>
-            </b-col>
-          </b-row>
-        </b-container>
-
-        <TextInput
-          v-model="form.title"
-          label="Title"
-          :required="true"
-          :max-length="75"
-          :min-length="50"
-          :check-state="true"
+        <ItemForm
+          mode="add"
+          :item="form"
+          :template-options="templateOptions"
+          :users="users"
+          :owners="owners"
+          :acquisitions="acquisitions"
+          :conditions="conditions"
+          :ebay-card-condition-options="ebayCardConditionOptions"
+          :shipping-type-options="shippingTypeOptions"
+          @change-template="changeTemplate"
+          @lookup-product="lookupProduct"
+          @change-category="changeCategory"
+          @change-specifics="changeSpecifics"
+          @change-shipping-type="changeShippingType"
+          @generate="generatePrompt"
+          @photo-taken="photoTaken"
+          @delete-image="deleteImage"
+          @move-image-left="moveImageLeft"
+          @move-image-right="moveImageRight"
         />
-        <b-container fluid class="section">
-          <h1>Description</h1>
-          <b-form-textarea v-model="form.description" rows="5" max-rows="10" />
-        </b-container>
-
-        <b-container fluid class="m-0 p-0">
-          <b-row class="m-0 p-0">
-            <b-col xs="6" class="m-0 ps-0 pe-2">
-              <ShippingInput :weight="form.weight" :size="form.size" />
-            </b-col>
-
-            <b-col xs="6" class="m-0 p-0">
-              <b-container fluid class="m-0 p-0">
-                <b-row class="m-0">
-                  <b-col class="m-0 p-0">
-                    <TextInput v-model="form.location" label="Location" />
-                  </b-col>
-                </b-row>
-              </b-container>
-            </b-col>
-          </b-row>
-          <b-row>
-            <b-col
-              ><SelectInput
-                v-model="form.shippingType"
-                label="Shipping Type"
-                :options="shippingTypeOptions"
-                @update:model-value="changeShippingType"
-              />
-            </b-col>
-            <b-col><TextInput v-model="form.shippingPrice" label="Shipping Price" :disabled="true" /></b-col>
-          </b-row>
-        </b-container>
-
-        <b-row class="m-0 p-0">
-          <b-col xs="5" class="m-0 ps-0 pe-2">
-            <CameraInput @photo-taken="photoTaken" />
-          </b-col>
-          <b-col xs="auto" class="m-0 ps-0 pe-0">
-            <ImageView
-              :images="form.images"
-              :edit="true"
-              @delete-image="deleteImage"
-              @move-image-left="moveImageLeft"
-              @move-image-right="moveImageRight"
-            />
-          </b-col>
-        </b-row>
 
         <b-button type="submit" variant="primary" style="margin-top: 10px">Add</b-button>
       </b-form>
@@ -137,27 +32,14 @@
 </template>
 
 <script>
-import EbayCategoryChooser from "@/components/EbayCategoryChooser";
-import SpecificInput from "@/components/SpecificInput";
-import ShippingInput from "@/components/ShippingInput";
-import TextInput from "@/components/TextInput";
-import SelectInput from "@/components/SelectInput";
-
-import ImageView from "@/components/ImageView";
-import CameraInput from "@/components/CameraInput";
+import ItemForm from "./ItemForm.vue";
 import api from "@/api";
 import util from "@/util";
 import axios from "axios";
 
 export default {
   components: {
-    EbayCategoryChooser,
-    SpecificInput,
-    ShippingInput,
-    ImageView,
-    CameraInput,
-    TextInput,
-    SelectInput,
+    ItemForm,
   },
   data() {
     return {
@@ -180,6 +62,10 @@ export default {
         description: "",
         ebayListingId: "",
         quantitySold: 0,
+        // Shown disabled on Add (an item gets these once it's listed or
+        // sold); not sent.
+        soldAt: "",
+        endedAt: "",
         listingUserId: this.$cookie.get("userId"),
         ebayCategoryId: 0,
         ebayConditionId: 0,
@@ -502,6 +388,9 @@ export default {
       event.preventDefault();
 
       this.payload = JSON.parse(JSON.stringify(this.form));
+      // Shown (disabled) only so Add matches Edit; a new item has neither.
+      delete this.payload.soldAt;
+      delete this.payload.endedAt;
 
       this.payload.ebayCategoryId = parseInt(this.payload.ebayCategoryId);
       this.payload.ebayConditionId = parseInt(this.payload.ebayConditionId);
