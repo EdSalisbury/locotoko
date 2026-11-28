@@ -11,6 +11,7 @@ import {
   buildCategoryChoices,
   generationNotes,
   generationPrompt,
+  lookupLines,
   mergeSpecifics,
   pickTemplate,
   templateFields,
@@ -213,6 +214,7 @@ export class DraftService {
       const template = pickTemplate(templates, identification.categoryId, identification.templateName);
       const specifics = mergeSpecifics(template, aspects, identification.specifics);
       const notes = [...identification.readings, ...identification.notes];
+      const lookups = lookupLines(identification.lookedUp);
 
       const fields = {
         ...templateFields(template),
@@ -223,6 +225,7 @@ export class DraftService {
         specifics: JSON.stringify(specifics),
         upc: identification.upc,
         identifyNotes: notes.length ? notes.join("\n") : null,
+        identifyLookups: lookups.length ? lookups.join("\n") : null,
         title: identification.item.slice(0, 80),
       };
       // Save what's known before writing the title, so a failure there keeps it.
@@ -233,6 +236,7 @@ export class DraftService {
         generationPrompt(identification),
         specifics,
         generationNotes(identification),
+        lookups,
       );
       await this.prisma.item.update({
         where: { id },

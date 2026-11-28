@@ -147,6 +147,14 @@ export interface RawIdentification {
   specifics?: unknown;
   upc?: unknown;
   unplaced?: unknown;
+  lookedUp?: unknown;
+}
+
+// A fact a web search confirmed, with the site it came from (a host name,
+// such as "en.wikipedia.org"), so a wrong one is easy to spot.
+export interface LookedUpFact {
+  fact: string;
+  site: string;
 }
 
 export interface Identification {
@@ -161,10 +169,101 @@ export interface Identification {
   // prompt and the draft's notes), and Locotoko's own remarks on the answer.
   readings: string[];
   notes: string[];
+  // Facts confirmed by a web search during identifying.
+  lookedUp: LookedUpFact[];
 }
 
 function asText(value: unknown): string {
   return typeof value === "string" || typeof value === "number" ? String(value).trim() : "";
+}
+
+// What the web searches in one identifying conversation came back with: how
+// many were made, the result pages' addresses, and the errors of searches
+// that failed. Read from the Messages API's server_tool_use and
+// web_search_tool_result blocks.
+export interface SearchOutcome {
+  searches: number;
+  resultUrls: string[];
+  errors: string[];
+}
+
+export function emptySearchOutcome(): SearchOutcome {
+  return { searches: 0, resultUrls: [], errors: [] };
+}
+
+export function collectSearchResults(content: unknown, outcome: SearchOutcome): SearchOutcome {
+  for (const block of Array.isArray(content) ? (content as any[]) : []) {
+    if (block?.type === "server_tool_use" && block?.name === "web_search") {
+      outcome.searches += 1;
+    }
+    if (block?.type !== "web_search_tool_result") {
+      continue;
+    }
+    const result = block.content;
+    if (Array.isArray(result)) {
+      for (const page of result) {
+        if (page?.type === "web_search_result" && typeof page.url === "string") {
+          outcome.resultUrls.push(page.url);
+        }
+      }
+    } else if (result?.type === "web_search_tool_result_error") {
+      outcome.errors.push(String(result.error_code ?? "unknown error"));
+    }
+  }
+  return outcome;
+}
+
+export function siteOf(url: string): string | null {
+  if (!url) {
+    return null;
+  }
+  try {
+    const host = new URL(url.includes("://") ? url : `https://${url}`).hostname.toLowerCase();
+    return host.replace(/^www\./, "") || null;
+  } catch {
+    return null;
+  }
+}
+
+const MAX_LOOKED_UP = 15;
+const MAX_FACT_LENGTH = 200;
+
+// Keeps the looked-up facts whose source is a site one of the searches
+// actually returned; anything else is dropped, never guessed.
+export function parseLookups(raw: unknown, outcome: SearchOutcome): LookedUpFact[] {
+  const sites = new Set(outcome.resultUrls.map(siteOf).filter((site): site is string => !!site));
+  const facts: LookedUpFact[] = [];
+  const seen = new Set<string>();
+  for (const entry of Array.isArray(raw) ? (raw as any[]) : []) {
+    const fact = asText(entry?.fact).slice(0, MAX_FACT_LENGTH);
+    const site = siteOf(asText(entry?.source));
+    if (!fact || !site || !sites.has(site) || seen.has(fact.toLowerCase())) {
+      continue;
+    }
+    seen.add(fact.toLowerCase());
+    facts.push({ fact, site });
+  }
+  return facts.slice(0, MAX_LOOKED_UP);
+}
+
+// The note saying a lookup didn't help, or null when it did.
+export function lookupNote(outcome: SearchOutcome, lookedUp: LookedUpFact[], unavailable?: string): string | null {
+  if (lookedUp.length) {
+    return null;
+  }
+  let why: string;
+  if (unavailable) {
+    why = `web search wasn't available (${unavailable})`;
+  } else if (outcome.searches === 0 && !outcome.resultUrls.length && !outcome.errors.length) {
+    why = "no search was made";
+  } else if (outcome.errors.length && !outcome.resultUrls.length) {
+    why = `the search failed (${[...new Set(outcome.errors)].join(", ")})`;
+  } else if (!outcome.resultUrls.length) {
+    why = "the search found nothing";
+  } else {
+    why = "nothing in the results could be confirmed";
+  }
+  return `Web lookup didn't help: ${why}.`;
 }
 
 function asInt(value: unknown): number | null {
@@ -178,6 +277,7 @@ function asInt(value: unknown): number | null {
 export function parseIdentification(
   raw: RawIdentification,
   offered: { categoryIds: Set<number>; conditions?: Condition[]; aspects?: Aspect[] },
+  search: SearchOutcome = emptySearchOutcome(),
 ): Identification {
   const notes: string[] = [];
   const readings = Array.isArray(raw.unplaced) ? raw.unplaced.map(asText).filter(Boolean) : [];
@@ -228,6 +328,7 @@ export function parseIdentification(
   }
 
   const templateName = asText(raw.templateName) || null;
+  const lookedUp = parseLookups(raw.lookedUp, search);
 
   return {
     item: asText(raw.item),
@@ -239,6 +340,7 @@ export function parseIdentification(
     upc,
     readings,
     notes,
+    lookedUp,
   };
 }
 
@@ -365,4 +467,10 @@ export function generationPrompt(identification: Identification): string {
 // the identifying, not the item, so they stay out.
 export function generationNotes(identification: Identification): string[] {
   return [...identification.readings];
+}
+
+// The looked-up facts as saved on the item (identifyLookups) and handed to
+// the writing: "fact (site)" lines.
+export function lookupLines(lookedUp: LookedUpFact[]): string[] {
+  return lookedUp.map((entry) => `${entry.fact} (${entry.site})`);
 }

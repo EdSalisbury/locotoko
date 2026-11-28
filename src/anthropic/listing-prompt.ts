@@ -2,13 +2,15 @@
 // (an item's identifyNotes, one note per line) is about this particular copy:
 // a rental case, stickers, wear, what's included. The title and description
 // writing gets those as facts. Notes about the identifying itself (a barcode
-// that didn't check out, a category or field left blank) stay out of it.
+// that didn't check out, a category or field left blank, a lookup that
+// didn't help) stay out of it.
 
 const PROCESS_NOTE_PATTERNS: RegExp[] = [
   // Locotoko's own remarks on Claude's answer (see parseIdentification).
   /left blank/i,
   /doesn't check out|does not check out/i,
   /isn't one of Locotoko's/i,
+  /web lookup didn't help/i,
   // Remarks on the reading itself rather than the item.
   /\b(unreadable|illegible|not legible|couldn't (be )?read|could not (be )?read|can't read|cannot read)\b/i,
   /\b(barcode|upc|ean|isbn)\b.*\b(not|no)\b.*\b(valid|found|visible|legible|readable)\b/i,
@@ -18,66 +20,105 @@ export function isProcessNote(note: string): boolean {
   return PROCESS_NOTE_PATTERNS.some((pattern) => pattern.test(note));
 }
 
-// The notes worth telling the writing about, from either a list or the saved
-// newline-separated text.
-export function itemFacts(notes: string | string[] | null | undefined): string[] {
+function noteLines(notes: string | string[] | null | undefined): string[] {
   const lines = Array.isArray(notes) ? notes : typeof notes === "string" ? notes.split("\n") : [];
   const seen = new Set<string>();
-  const facts: string[] = [];
+  const kept: string[] = [];
   for (const raw of lines) {
     const line = typeof raw === "string" ? raw.trim() : "";
-    if (!line || isProcessNote(line) || seen.has(line.toLowerCase())) {
+    if (!line || seen.has(line.toLowerCase())) {
       continue;
     }
     seen.add(line.toLowerCase());
-    facts.push(line.slice(0, 500));
+    kept.push(line.slice(0, 500));
   }
-  return facts.slice(0, 50);
+  return kept.slice(0, 50);
+}
+
+// The notes worth telling the writing about, from either a list or the saved
+// newline-separated text.
+export function itemFacts(notes: string | string[] | null | undefined): string[] {
+  return noteLines(notes).filter((line) => !isProcessNote(line));
+}
+
+// Facts a web search confirmed while identifying (identifyLookups: one
+// "fact (site)" per line).
+export function lookedUpFacts(lookups: string | string[] | null | undefined): string[] {
+  return noteLines(lookups);
 }
 
 // The part of the writing request that carries the facts, or nothing.
-export function itemFactsSection(facts: string[]): string {
-  if (!facts.length) {
-    return "";
-  }
-  return `Facts about this particular item, read from its photos:
+export function itemFactsSection(facts: string[], lookedUp: string[] = []): string {
+  const parts: string[] = [];
+  if (facts.length) {
+    parts.push(`Facts about this particular item, read from its photos:
 ${facts.map((fact) => `- ${fact}`).join("\n")}
 
-Use these facts: the title and description must reflect them wherever a buyer would care (a rental copy, stickers or labels, writing, wear or damage, what's included or missing), and must not claim anything they contradict (for example, don't call a rental case "original case" or an item "complete" when something is missing).`;
+Use these facts: the title and description must reflect them wherever a buyer would care (a rental copy, stickers or labels, writing, wear or damage, what's included or missing), and must not claim anything they contradict (for example, don't call a rental case "original case" or an item "complete" when something is missing).`);
+  }
+  if (lookedUp.length) {
+    parts.push(`Facts about this item looked up on the web (the site each came from is in brackets; don't mention the sites in the listing):
+${lookedUp.map((fact) => `- ${fact}`).join("\n")}`);
+  }
+  return parts.join("\n\n");
 }
+
+// Ed's listing standard for titles and descriptions (Blue Dragon Trading's
+// "Titles and descriptions for lots and used items"), as the writing's rules.
+export const LISTING_STANDARD = `How to write the listing:
+
+Title (80 characters at most):
+- Front-load the words buyers search for: the item's name, then the key qualifier (year, model, platform or lot size), the condition, and anything notably included or missing.
+- When there's room, add a common alternate spelling searchers use (such as "18" alongside "Eighteen").
+
+Description, as plain text in this order (no HTML, no Markdown, no emoji):
+1. One short intro paragraph with a light collector or enthusiast angle. Not a sales pitch.
+2. "What's included:" then a bullet list ("- " bullets) with quantities spelled out ("1x", "3x", "Lot of 5"), matching what the details say is there.
+3. "Condition:" then the plain wear level, with every defect or notable mark called out (rental stickers, names written on covers, damage), and a pointer to the photos.
+4. "Perfect for:" then one short line on who'd want it (collectors, retro gamers and so on).
+5. A closing line inviting questions and pointing to the photos.
+Put a blank line between sections.
+
+Facts only:
+- State only what the details here give you: the prompt, the item specifics, the facts read from the photos and the facts looked up on the web. Leave out anything you can't find in them rather than guessing, including trivia, history, reputation, "tested" or "working" claims and contents nobody listed.
+- When nothing says what condition it's in or what's included, say only what the details support and point to the photos.
+
+Tone:
+- Friendly and plain. No exclamation-point hype, no superlatives ("classic", "legendary", "must-have", "fantastic opportunity", "don't miss out") and no emoji anywhere.`;
 
 // The system and user prompts for writing an item's title, description and
 // specifics. Plain functions (no NestJS or SDK), so they can be unit tested.
 export function listingSystemPrompt(listingRules: string): string {
-  return `You are an expert eBay listing generator. Follow these global rules: ${listingRules}.
+  return `You write eBay listings for a small resale store. Follow these global rules: ${listingRules}.
 
 IMPORTANT: You must respond with ONLY valid JSON. No markdown, no code blocks, no explanations. Just the raw JSON object.`;
 }
 
-export function listingUserPrompt(prompt: string, specificsText: string, notes?: string | string[] | null): string {
-  const factsSection = itemFactsSection(itemFacts(notes));
-  return `Generate an eBay listing based on the following details:
-        - Prompt: ${prompt}
-        - Existing Specifics: ${specificsText}
+export function listingUserPrompt(
+  prompt: string,
+  specificsText: string,
+  notes?: string | string[] | null,
+  lookups?: string | string[] | null,
+): string {
+  const factsSection = itemFactsSection(itemFacts(notes), lookedUpFacts(lookups));
+  return `Write an eBay listing for this item from these details:
+- Prompt: ${prompt}
+- Item specifics: ${specificsText}
 ${factsSection ? `\n${factsSection}\n` : ""}
-        For the description, ensure that:
-        - Use bulleted lists (with emojis instead of other symbols).
-        - Use newlines after every bullet.
+${LISTING_STANDARD}
 
-        For the specifics, ensure that:
-        - All specifics are fully filled in (do NOT leave anything undefined).
-        - If a specific is missing, infer a reasonable default value.
-        - Correct any incorrect specifics (e.g., "Model" should match the correct calculator model).
-        - Maintain an array structure where each specific has a { "key": "Some Key", "value": "Some Value" } pair.
-        - Ensure that no key is a number or an object.
+Item specifics:
+- Fill in a missing specific only when the details above state it; otherwise leave its value empty.
+- Correct a specific only when the details above contradict it.
+- Return them as an array of { "key": "Some Key", "value": "Some Value" } pairs; no key is a number or an object.
 
-        Return a JSON object with:
-        {
-          "title": "Generated Title",
-          "description": "Generated Description",
-          "specifics": [
-            { "key": "Brand", "value": "Texas Instruments" },
-            { "key": "Model", "value": "TI-84 Plus Silver Edition" }
-          ]
-        }`;
+Return a JSON object with:
+{
+  "title": "The title",
+  "description": "The description",
+  "specifics": [
+    { "key": "Brand", "value": "Texas Instruments" },
+    { "key": "Model", "value": "TI-84 Plus Silver Edition" }
+  ]
+}`;
 }

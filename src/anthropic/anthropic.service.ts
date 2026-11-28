@@ -28,11 +28,13 @@ export class AnthropicService {
     }
 
     // notes: what identifying read from the item's photos (identifyNotes);
-    // only the ones about the item itself are passed on as facts.
+    // only the ones about the item itself are passed on as facts. lookups:
+    // the facts a web search confirmed (identifyLookups).
     async generateListing(
         prompt: string,
         existingSpecifics: { key: string; value: string }[],
         notes?: string | string[] | null,
+        lookups?: string | string[] | null,
     ) {
         // 🔥 Ensure existingSpecifics is always an array
         if (!Array.isArray(existingSpecifics)) {
@@ -65,7 +67,7 @@ export class AnthropicService {
 
         // 🔥 Claude System & User Prompts
         const systemPrompt = listingSystemPrompt(this.listingRules);
-        const userPrompt = listingUserPrompt(prompt, specificsText, notes);
+        const userPrompt = listingUserPrompt(prompt, specificsText, notes, lookups);
 
         // 🔥 Call Claude API
         const response = await this.anthropic.messages.create({
