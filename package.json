@@ -1,6 +1,6 @@
 {
     "name": "backend",
-    "version": "0.65.0",
+    "version": "0.66.0",
     "description": "Inventory Manager for online listings",
     "author": "Ed Salisbury",
     "repository": "https://github.com/EdSalisbury/locotoko",
