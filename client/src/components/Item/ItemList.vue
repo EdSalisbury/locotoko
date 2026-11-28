@@ -92,11 +92,12 @@ import DataTable from "@/components/DataTable.vue";
 
 const MIN_PRICE_THRESHOLD = parseFloat(import.meta.env.VUE_APP_MIN_PRICE || "9.99");
 
-// How often the open list asks the server what changed: often while a draft
-// is being identified from its photos (that takes under a minute), rarely
-// otherwise. Nothing is asked while the browser tab is hidden.
-const POLL_IDENTIFYING_MS = 5000;
-const POLL_IDLE_MS = 30000;
+// How often the open list asks the server what changed. A new draft from
+// Lucida should show up within a few seconds, and a look that finds nothing
+// is one small query, so: every 3 s while a draft is being identified, every
+// 5 s otherwise. Nothing is asked while the browser tab is hidden.
+const POLL_IDENTIFYING_MS = 3000;
+const POLL_IDLE_MS = 5000;
 
 // A row as the list shows it (the price with two decimals, the totals as numbers).
 const listRow = (item) => ({
