@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -15,6 +16,7 @@ import { GetUser } from "../auth/decorator";
 import { JwtGuard } from "../auth/guard";
 import { ItemService } from "./item.service";
 import { CreateItemDto, EditItemDto } from "./dto";
+import { parseSince } from "./changed-since";
 
 @UseGuards(JwtGuard)
 @Controller("Items")
@@ -25,7 +27,15 @@ export class ItemController {
   getItems(
     @Query("sold") sold: string = "",
     @Query("draft") draft: string = "",
+    @Query("since") since: string = "",
   ) {
+    const changedSince = parseSince(since);
+    if (changedSince === null) {
+      throw new BadRequestException("since must be a date");
+    }
+    if (changedSince) {
+      return this.itemService.getItemsChangedSince(changedSince);
+    }
     if (draft == "true") {
       return this.itemService.getDraftItems();
     } else if (sold == "true") {

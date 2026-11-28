@@ -61,6 +61,17 @@ const getItems = async (token) => {
   return items.map(itemMap);
 };
 
+// New items and ones saved at or after `since` (an updatedAt from the list),
+// for the items list to keep itself current.
+const getItemsChangedSince = async (token, since) => {
+  const response = await fetch(apiUrl("items") + "?since=" + encodeURIComponent(since), apiHeaders(token));
+  if (!response.ok) {
+    throw new Error(`items since ${since}: ${response.status}`);
+  }
+  const items = await response.json();
+  return items.map(itemMap);
+};
+
 const getActiveItems = async (token) => {
   const response = await fetch(apiUrl("items") + "?sold=false", apiHeaders(token));
   const items = await response.json();
@@ -429,6 +440,7 @@ export default {
   getOrder,
   getPicks,
   getItems,
+  getItemsChangedSince,
   getMetrics,
   generateListing,
 };
