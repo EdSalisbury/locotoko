@@ -14,20 +14,8 @@
     <b-alert :model-value="form.identifyStatus === 'failed'" variant="danger">
       Identifying from the photos didn't finish: {{ form.identifyError }}. Fill in the rest by hand.
     </b-alert>
-    <b-alert :model-value="noteLines.length > 0 || lookupLines.length > 0" variant="secondary">
-      <template v-if="noteLines.length">
-        <b>Also read from the photos:</b>
-        <ul class="mb-0">
-          <li v-for="(note, index) in noteLines" :key="index">{{ note }}</li>
-        </ul>
-      </template>
-      <template v-if="lookupLines.length">
-        <b>Looked up:</b>
-        <ul class="mb-0">
-          <li v-for="(fact, index) in lookupLines" :key="index">{{ fact }}</li>
-        </ul>
-      </template>
-    </b-alert>
+    <!-- What identifying read from the photos and looked up isn't shown here:
+         it feeds the specifics, title and description (and Generate). -->
 
     <b-container fluid class="m-0 p-0">
       <b-row class="m-0 p-0">
@@ -242,12 +230,6 @@ export default {
     },
     isAdd() {
       return this.mode === "add";
-    },
-    noteLines() {
-      return (this.item.identifyNotes || "").split("\n").filter((line) => line.trim());
-    },
-    lookupLines() {
-      return (this.item.identifyLookups || "").split("\n").filter((line) => line.trim());
     },
   },
 };

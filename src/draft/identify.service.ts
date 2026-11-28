@@ -50,7 +50,8 @@ Rules:
 - Condition: pick from the category's conditions only if the photos show it plainly (sealed, a visibly used copy); otherwise null.
 - Item specifics: use the category's names exactly; for ones with allowed values, use one of those values.
 - Anything useful you read but couldn't place (an edition note, a printing, a defect, a serial number, rental stickers) goes in unplaced, as short plain phrases about this copy.
-- lookedUp: each fact a search result confirmed, as a short phrase ("Released in 2006", "Published by Ubisoft"), with the address of the result page it came from. Leave out anything no result confirmed.`;
+- lookedUp: each fact a search result confirmed, as a short phrase ("Released in 2006", "Published by Ubisoft"), with the address of the result page it came from. Leave out anything no result confirmed.
+- packed: estimate the parcel the item ships in. The store wraps everything fully in bubble wrap and ships it in a box, so allow about an inch or two of padding on every side, the box itself and the wrap. Work from what the item is, its size in the photos and any dimensions or weight a search found. Round up to whole inches and ounces. A reasonable approximation is the goal (a PS2 game in its case packs to about 9 x 6 x 2 inches, 10 ounces); this estimate is the one exception to the no-guessing rule.`;
 
 const TOOLS: Anthropic.Tool[] = [
   {
@@ -79,10 +80,6 @@ const TOOLS: Anthropic.Tool[] = [
           description: "What the item is, in one plain sentence (e.g. 'Halo 3 for Xbox 360, complete in case with manual').",
         },
         categoryId: { type: ["integer", "null"] },
-        templateName: {
-          type: ["string", "null"],
-          description: "If the category has several templates, the one that fits; else null.",
-        },
         conditionId: { type: ["integer", "null"] },
         cardConditionId: {
           type: ["integer", "null"],
@@ -107,8 +104,21 @@ const TOOLS: Anthropic.Tool[] = [
             required: ["fact", "source"],
           },
         },
+        packed: {
+          type: "object",
+          description:
+            "Estimated size and weight of the parcel it ships in: the item fully bubble-wrapped and boxed. Whole inches and pounds plus ounces, rounded up.",
+          properties: {
+            lengthInches: { type: "number" },
+            widthInches: { type: "number" },
+            heightInches: { type: "number" },
+            pounds: { type: "number" },
+            ounces: { type: "number" },
+          },
+          required: ["lengthInches", "widthInches", "heightInches", "pounds", "ounces"],
+        },
       },
-      required: ["item", "categoryId", "conditionId", "specifics", "upc", "unplaced"],
+      required: ["item", "categoryId", "conditionId", "specifics", "upc", "unplaced", "packed"],
     },
   },
 ];

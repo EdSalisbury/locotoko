@@ -8,7 +8,6 @@
 const submitInput = {
   item: "The Velvet Tides - Midnight Harbor, 12-inch vinyl LP, 1976 original pressing",
   categoryId: 176985,
-  templateName: null,
   conditionId: 3000,
   cardConditionId: null,
   specifics: [
@@ -19,6 +18,7 @@ const submitInput = {
   ],
   upc: "036000291452",
   unplaced: ["Catalog number VT-1976 on the spine"],
+  packed: { lengthInches: 15, widthInches: 15, heightInches: 3, pounds: 1, ounces: 8 },
 };
 
 const search = (id: string, query: string) => ({

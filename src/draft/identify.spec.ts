@@ -6,9 +6,9 @@ import {
   generationPrompt,
   mergeSpecifics,
   parseIdentification,
-  pickTemplate,
+  parsePacked,
+  shippingFields,
   shippingPriceFor,
-  templateFields,
 } from "./identify";
 import { demoCategories, demoTemplates, recordsAspects, recordsConditions } from "./__fixtures__/demo-shop";
 
@@ -26,7 +26,9 @@ describe("Locotoko's own categories for Claude", () => {
       path: "Movies & TV > DVDs & Blu-ray Discs",
       templates: ["DVD"],
     });
-    expect(describeCategoryChoices(choices)).toContain("176985: Music > Records (templates: Vinyl LP)");
+    // Template names stay out of what Claude sees: identifying never picks one.
+    expect(describeCategoryChoices(choices).split("\n")).toContain("176985: Music > Records");
+    expect(describeCategoryChoices(choices)).not.toContain("templates");
   });
 
   it("leaves out category 0 and categories Locotoko doesn't know", () => {
@@ -83,6 +85,7 @@ describe("checking Claude's answer", () => {
         ],
         upc: "036000291452",
         unplaced: ["Catalog number VT-1976"],
+        packed: { lengthInches: 15, widthInches: 15, heightInches: 3, pounds: 1, ounces: 8 },
       },
       offered,
     );
@@ -92,11 +95,26 @@ describe("checking Claude's answer", () => {
     expect(result.upc).toBe("036000291452");
     expect(result.readings).toEqual(["Catalog number VT-1976", "Pressing Plant: Harbor Sound"]);
     expect(result.notes).toEqual([]);
+    expect(result.packed).toEqual({ lengthInches: 15, widthInches: 15, heightInches: 3, pounds: 1, ounces: 8 });
+  });
+
+  it("notes a missing or unusable packed estimate", () => {
+    const result = parseIdentification({ item: "x", categoryId: 176985, packed: { lengthInches: 0 } }, offered);
+    expect(result.packed).toBeNull();
+    expect(result.notes).toEqual(["No usable packed size and weight estimate; shipping size and weight left blank."]);
   });
 
   it("blanks a category that wasn't offered, a condition the category lacks and a bad barcode", () => {
     const result = parseIdentification(
-      { item: "x", categoryId: 12345, conditionId: 3000, specifics: [], upc: "036000291453", unplaced: [] },
+      {
+        item: "x",
+        categoryId: 12345,
+        conditionId: 3000,
+        specifics: [],
+        upc: "036000291453",
+        unplaced: [],
+        packed: { lengthInches: 9, widthInches: 6, heightInches: 2, pounds: 0, ounces: 10 },
+      },
       offered,
     );
     expect(result.categoryId).toBeNull();
@@ -130,17 +148,8 @@ describe("checking Claude's answer", () => {
 });
 
 describe("filling the draft like Add Item", () => {
-  it("picks the named template for the category, else the first", () => {
-    const extra = { ...demoTemplates[0], id: "demo-tpl-lp-2", name: "Another LP" };
-    const templates = [...demoTemplates, extra];
-    expect(pickTemplate(templates, 176985, "Vinyl LP").id).toBe("demo-tpl-lp");
-    expect(pickTemplate(templates, 176985, null).id).toBe("demo-tpl-lp-2"); // "Another LP" sorts first
-    expect(pickTemplate(templates, 176984, null)).toBeUndefined();
-    expect(pickTemplate(templates, null, "Vinyl LP")).toBeUndefined();
-  });
-
-  it("starts from the template's specifics and fills in what Claude read", () => {
-    const template = pickTemplate(demoTemplates, 176985, null);
+  it("starts from a template's specifics when given one, filling in what Claude read", () => {
+    const template = demoTemplates.find((entry) => entry.id === "demo-tpl-lp");
     const merged = mergeSpecifics(template, recordsAspects, [
       { key: "Artist", value: "The Velvet Tides" },
       { key: "Speed", value: "45 RPM" },
@@ -160,20 +169,42 @@ describe("filling the draft like Add Item", () => {
     expect(merged.find((entry) => entry.key === "Artist").value).toBe("");
   });
 
-  it("copies the template's shipping, location and price like Add Item", () => {
-    const fields = templateFields(pickTemplate(demoTemplates, 176985, null));
-    expect(fields).toEqual({
-      templateId: "demo-tpl-lp",
-      shipWeightPounds: 1,
-      shipWeightOunces: 4,
-      shipSizeWidthInches: 14,
-      shipSizeHeightInches: 14,
-      shipSizeDepthInches: 2,
-      location: "Shelf R",
+  it("ships a draft Calculated, sized and weighed from the packed estimate", () => {
+    const packed = { lengthInches: 9, widthInches: 6, heightInches: 2, pounds: 0, ounces: 10 };
+    expect(shippingFields(packed)).toEqual({
       shippingType: 99,
-      shippingPrice: shippingPriceFor(99, 1, { width: 14, height: 14, length: 2 }).toFixed(2),
+      shippingPrice: shippingPriceFor(99, 0, { width: 6, height: 2, length: 9 }).toFixed(2),
+      shipWeightPounds: 0,
+      shipWeightOunces: 10,
+      shipSizeWidthInches: 6,
+      shipSizeHeightInches: 2,
+      shipSizeDepthInches: 9,
     });
-    expect(templateFields(undefined)).toEqual({});
+    // No estimate: still Calculated, size and weight left for Ed.
+    expect(shippingFields(null)).toEqual({ shippingType: 99, shippingPrice: "5.60" });
+  });
+
+  it("rounds the packed estimate up and refuses nonsense", () => {
+    expect(parsePacked({ lengthInches: 8.2, widthInches: "5.5", heightInches: 1.1, pounds: 0.5, ounces: 2.5 })).toEqual({
+      lengthInches: 9,
+      widthInches: 6,
+      heightInches: 2,
+      pounds: 0,
+      ounces: 11,
+    });
+    expect(parsePacked({ lengthInches: 12, widthInches: 10, heightInches: 6, pounds: 1, ounces: 20 })).toEqual({
+      lengthInches: 12,
+      widthInches: 10,
+      heightInches: 6,
+      pounds: 2,
+      ounces: 4,
+    });
+    expect(parsePacked(null)).toBeNull();
+    expect(parsePacked({ lengthInches: 0, widthInches: 6, heightInches: 2, pounds: 0, ounces: 10 })).toBeNull();
+    expect(parsePacked({ lengthInches: 200, widthInches: 6, heightInches: 2, pounds: 0, ounces: 10 })).toBeNull();
+    expect(parsePacked({ lengthInches: 9, widthInches: 6, heightInches: 2, pounds: 0, ounces: 0 })).toBeNull();
+    expect(parsePacked({ lengthInches: 9, widthInches: 6, heightInches: 2, pounds: -1, ounces: 10 })).toBeNull();
+    expect(parsePacked({ lengthInches: 9, widthInches: "big", heightInches: 2, pounds: 0, ounces: 10 })).toBeNull();
   });
 
   it("prices shipping the way Add Item does", () => {
@@ -188,7 +219,6 @@ describe("filling the draft like Add Item", () => {
     const identification = {
       item: "Midnight Harbor LP",
       categoryId: 176985,
-      templateName: null,
       conditionId: null,
       cardConditionId: null,
       specifics: [],
@@ -196,6 +226,7 @@ describe("filling the draft like Add Item", () => {
       readings: ["Catalog number VT-1976"],
       notes: ["Claude suggested category 1"],
       lookedUp: [],
+      packed: null,
     };
     expect(generationPrompt(identification)).toBe("Midnight Harbor LP\nUPC: 036000291452");
     expect(generationNotes(identification)).toEqual(["Catalog number VT-1976"]);

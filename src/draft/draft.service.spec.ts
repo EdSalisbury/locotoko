@@ -9,12 +9,13 @@ import {
   recordsAspects,
   recordsConditions,
 } from "./__fixtures__/demo-shop";
+import { shippingPriceFor } from "./identify";
 import { draftAnswer } from "./draft-answer";
 import { claudeLpSearched } from "./__fixtures__/claude-search";
 
 // A small in-memory stand-in for the parts of Prisma the drafts use, holding
 // the demo shop. Nothing here touches a database, eBay or Claude.
-function fakePrisma(owners = demoOwners) {
+function fakePrisma(owners = demoOwners, templates = demoTemplates) {
   const items: any[] = [];
   const categories = new Map(demoCategories.map((category) => [category.id, { ...category }]));
   let next = 1;
@@ -58,12 +59,12 @@ function fakePrisma(owners = demoOwners) {
         return categories.get(where.id);
       },
     },
-    template: { findMany: async () => demoTemplates },
+    template: { findMany: async () => templates },
   };
 }
 
-function setup(options: { claude?: any[]; generate?: () => Promise<any>; owners?: any[] } = {}) {
-  const prisma = fakePrisma(options.owners);
+function setup(options: { claude?: any[]; generate?: () => Promise<any>; owners?: any[]; templates?: any[] } = {}) {
+  const prisma = fakePrisma(options.owners, options.templates);
   const claudeAnswers = [...(options.claude ?? [claudeLp.chooseCategory, claudeLp.submitItem])];
   const anthropic = {
     createMessage: jest.fn(async () => {
@@ -94,7 +95,23 @@ const lpPhotos = () => [
 
 describe("drafts from photos", () => {
   it("makes the draft at once with its photos, then fills it in from Claude's answers", async () => {
-    const { service, prisma, anthropic } = setup();
+    // Records has several templates (as Video Games had Atari 2600 Game Lot):
+    // none of them may be applied.
+    const recordLot = {
+      id: "demo-tpl-lp-lot",
+      name: "Record Lot",
+      ebayCategoryId: 176985,
+      title: "Lot of Records",
+      location: "Bin L",
+      shippingType: 4,
+      shipWeightPounds: 9,
+      shipWeightOunces: 0,
+      shipSizeWidthInches: 20,
+      shipSizeHeightInches: 20,
+      shipSizeDepthInches: 14,
+      specifics: JSON.stringify([{ key: "Format", value: "Record" }, { key: "Speed", value: "Mixed" }]),
+    };
+    const { service, prisma, anthropic } = setup({ templates: [recordLot, ...demoTemplates] });
 
     const draft = await service.createDraft("riley", lpPhotos(), "L-1042");
     expect(draft.identifyStatus).toBe("identifying");
@@ -116,22 +133,28 @@ describe("drafts from photos", () => {
     expect(item.upc).toBe("036000291452");
     expect(item.title).toBe(claudeLp.generateListing.title);
     expect(item.description).toBe(claudeLp.generateListing.description);
-    // The Vinyl LP template's fields, as Add Item would fill them.
-    expect(item.templateId).toBe("demo-tpl-lp");
-    expect(item.location).toBe("Shelf R");
+    // No template and nothing from one: Template and Location blank.
+    expect(item.templateId ?? null).toBeNull();
+    expect(item.location ?? "").toBe("");
+    // Shipping from Claude's packed estimate, always Calculated.
+    expect(item.shippingType).toBe(99);
+    expect(item.shipSizeDepthInches).toBe(15);
+    expect(item.shipSizeWidthInches).toBe(15);
+    expect(item.shipSizeHeightInches).toBe(3);
     expect(item.shipWeightPounds).toBe(1);
-    expect(item.shipSizeWidthInches).toBe(14);
-    // Specifics: the template's, filled with what Claude read off the item;
-    // the title generator's own specifics aren't taken.
-    expect(JSON.parse(item.specifics)).toEqual([
-      { key: "Format", value: "Record" },
-      { key: "Record Size", value: '12"' },
-      { key: "Speed", value: "33 RPM" },
-      { key: "Artist", value: "The Velvet Tides" },
-      { key: "Release Title", value: "Midnight Harbor" },
-      { key: "Release Year", value: "1976" },
-      { key: "Genre", value: "Rock" },
-    ]);
+    expect(item.shipWeightOunces).toBe(8);
+    expect(item.shippingPrice).toBe(shippingPriceFor(99, 1, { width: 15, height: 3, length: 15 }).toFixed(2));
+    // Specifics: the category's own (required first), filled with what Claude
+    // read; no template defaults, and the title generator's aren't taken.
+    const specifics = JSON.parse(item.specifics);
+    const value = (key: string) => specifics.find((entry) => entry.key === key)?.value;
+    expect(specifics.slice(0, 2).map((entry) => entry.key)).toEqual(["Artist", "Release Title"]);
+    expect(value("Artist")).toBe("The Velvet Tides");
+    expect(value("Release Title")).toBe("Midnight Harbor");
+    expect(value("Release Year")).toBe("1976");
+    expect(value("Genre")).toBe("Rock");
+    expect(value("Speed") ?? "").toBe("");
+    expect(value("Record Size") ?? "").toBe("");
     expect(item.identifyNotes.split("\n")).toEqual([
       "Catalog number VT-1976 on the spine",
       "Small seam split at the top of the sleeve",
@@ -157,7 +180,13 @@ describe("drafts from photos", () => {
     const firstCall = (anthropic.createMessage.mock.calls[0] as any[])[0];
     const images = firstCall.messages[0].content.filter((block) => block.type === "image");
     expect(images).toHaveLength(2);
-    expect(firstCall.messages[0].content.at(-1).text).toContain("176985: Music > Records (templates: Vinyl LP)");
+    const prompt = firstCall.messages[0].content.at(-1).text;
+    expect(prompt).toContain("176985: Music > Records");
+    expect(prompt).not.toContain("Record Lot");
+    // Claude isn't asked for a template.
+    const submitTool = firstCall.tools.find((tool) => tool.name === "submit_item");
+    expect(submitTool.input_schema.properties.templateName).toBeUndefined();
+    expect(submitTool.input_schema.required).toContain("packed");
   });
 
   it("saves what a web search confirmed and hands it to the writing", async () => {
