@@ -350,14 +350,19 @@ export function templateFields(template: TemplateRow | undefined) {
   };
 }
 
-// The prompt the existing title and description generation gets.
+// The prompt the existing title and description generation gets. What was
+// read but not placed goes along separately, as facts (generationNotes).
 export function generationPrompt(identification: Identification): string {
   const lines = [identification.item];
   if (identification.upc) {
     lines.push(`UPC: ${identification.upc}`);
   }
-  if (identification.readings.length) {
-    lines.push("Also read on the item: " + identification.readings.join("; "));
-  }
   return lines.filter(Boolean).join("\n");
+}
+
+// The notes the title and description writing gets: what Claude read but
+// couldn't place. Locotoko's own remarks (identification.notes) are about
+// the identifying, not the item, so they stay out.
+export function generationNotes(identification: Identification): string[] {
+  return [...identification.readings];
 }

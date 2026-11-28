@@ -9,6 +9,7 @@ import {
   Condition,
   UNGRADED_CONDITION_ID,
   buildCategoryChoices,
+  generationNotes,
   generationPrompt,
   mergeSpecifics,
   pickTemplate,
@@ -228,7 +229,11 @@ export class DraftService {
       await this.prisma.item.update({ where: { id }, data: fields });
 
       step = "Writing the title and description";
-      const generated = await this.anthropic.generateListing(generationPrompt(identification), specifics);
+      const generated = await this.anthropic.generateListing(
+        generationPrompt(identification),
+        specifics,
+        generationNotes(identification),
+      );
       await this.prisma.item.update({
         where: { id },
         data: {

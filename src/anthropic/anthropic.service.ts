@@ -2,6 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import Anthropic from "@anthropic-ai/sdk";
 import { normalizeSpecificValue } from "./specifics-normalizer";
+import { listingSystemPrompt, listingUserPrompt } from "./listing-prompt";
 
 @Injectable()
 export class AnthropicService {
@@ -26,7 +27,13 @@ export class AnthropicService {
         return this.anthropic.messages.create({ model: this.claudeModel, ...params });
     }
 
-    async generateListing(prompt: string, existingSpecifics: { key: string; value: string }[]) {
+    // notes: what identifying read from the item's photos (identifyNotes);
+    // only the ones about the item itself are passed on as facts.
+    async generateListing(
+        prompt: string,
+        existingSpecifics: { key: string; value: string }[],
+        notes?: string | string[] | null,
+    ) {
         // 🔥 Ensure existingSpecifics is always an array
         if (!Array.isArray(existingSpecifics)) {
             existingSpecifics = [];
@@ -57,34 +64,8 @@ export class AnthropicService {
         console.log("🟢 Sending to Claude:", { prompt, specificsText });
 
         // 🔥 Claude System & User Prompts
-        const systemPrompt = `You are an expert eBay listing generator. Follow these global rules: ${this.listingRules}.
-
-IMPORTANT: You must respond with ONLY valid JSON. No markdown, no code blocks, no explanations. Just the raw JSON object.`;
-
-        const userPrompt = `Generate an eBay listing based on the following details:
-        - Prompt: ${prompt}
-        - Existing Specifics: ${specificsText}
-
-        For the description, ensure that:
-        - Use bulleted lists (with emojis instead of other symbols).
-        - Use newlines after every bullet.
-
-        For the specifics, ensure that:
-        - All specifics are fully filled in (do NOT leave anything undefined).
-        - If a specific is missing, infer a reasonable default value.
-        - Correct any incorrect specifics (e.g., "Model" should match the correct calculator model).
-        - Maintain an array structure where each specific has a { "key": "Some Key", "value": "Some Value" } pair.
-        - Ensure that no key is a number or an object.
-
-        Return a JSON object with:
-        {
-          "title": "Generated Title",
-          "description": "Generated Description",
-          "specifics": [
-            { "key": "Brand", "value": "Texas Instruments" },
-            { "key": "Model", "value": "TI-84 Plus Silver Edition" }
-          ]
-        }`;
+        const systemPrompt = listingSystemPrompt(this.listingRules);
+        const userPrompt = listingUserPrompt(prompt, specificsText, notes);
 
         // 🔥 Call Claude API
         const response = await this.anthropic.messages.create({
