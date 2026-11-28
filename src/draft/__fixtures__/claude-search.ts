@@ -2,7 +2,8 @@
 // on the web, written by hand in the Messages API's response format for the
 // server-side web search tool: a server_tool_use block (the search Claude
 // made), a web_search_tool_result block (what Anthropic's search returned,
-// or a web_search_tool_result_error), then Claude's own tool call. Nothing
+// or a web_search_tool_result_error), then Claude's answer as structured
+// output (the item's JSON in a text block, stop_reason end_turn). Nothing
 // here calls Claude or the web.
 
 const submitInput = {
@@ -60,11 +61,10 @@ const message = (id: string, content: unknown[], stopReason: string) => ({
   usage: { input_tokens: 5210, output_tokens: 310, server_tool_use: { web_search_requests: 1 } },
 });
 
-const submit = (id: string, lookedUp: unknown[]) => ({
-  type: "tool_use",
-  id,
-  name: "submit_item",
-  input: { ...submitInput, lookedUp },
+// The item as structured output: its JSON in a text block.
+const submit = (_id: string, lookedUp: unknown[]) => ({
+  type: "text",
+  text: JSON.stringify({ ...submitInput, lookedUp }),
 });
 
 export const claudeLpSearched = {
@@ -82,7 +82,7 @@ export const claudeLpSearched = {
         { fact: "Reached number 12 on the charts", source: "https://www.example-charts.com/velvet-tides" },
       ]),
     ],
-    "tool_use",
+    "end_turn",
   ),
 
   // The search failed; Claude still submits (and claims a fact anyway, which
@@ -98,7 +98,7 @@ export const claudeLpSearched = {
       },
       submit("toolu_demo_lp_s2", [{ fact: "Released in 1976", source: "https://www.discogs.com/release/1234567" }]),
     ],
-    "tool_use",
+    "end_turn",
   ),
 
   // A search with no results.
@@ -109,7 +109,7 @@ export const claudeLpSearched = {
       { type: "web_search_tool_result", tool_use_id: "srvtoolu_demo_3", content: [] },
       submit("toolu_demo_lp_s3", []),
     ],
-    "tool_use",
+    "end_turn",
   ),
 
   // A long search turn paused by the API, then carried on.
@@ -121,6 +121,6 @@ export const claudeLpSearched = {
   afterPause: message(
     "msg_demo_lp_search_5",
     [submit("toolu_demo_lp_s5", [{ fact: "Released in 1976", source: "https://en.wikipedia.org/wiki/The_Velvet_Tides" }])],
-    "tool_use",
+    "end_turn",
   ),
 };

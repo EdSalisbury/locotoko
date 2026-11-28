@@ -2,7 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import Anthropic from "@anthropic-ai/sdk";
 import { normalizeSpecificValue } from "./specifics-normalizer";
-import { listingSystemPrompt, listingUserPrompt } from "./listing-prompt";
+import { LISTING_SCHEMA, listingSystemPrompt, listingUserPrompt, parseListingAnswer } from "./listing-prompt";
 
 @Injectable()
 export class AnthropicService {
@@ -69,28 +69,30 @@ export class AnthropicService {
         const systemPrompt = listingSystemPrompt(this.listingRules);
         const userPrompt = listingUserPrompt(prompt, specificsText, notes, lookups);
 
-        // 🔥 Call Claude API
+        // The answer comes back as structured output in LISTING_SCHEMA's
+        // shape. The SDK this uses predates output_config; the API takes it
+        // as is. max_tokens leaves room for adaptive thinking (on by default
+        // on Sonnet 5.5).
         const response = await this.anthropic.messages.create({
             model: this.claudeModel,
-            max_tokens: 4096,
+            max_tokens: 16000,
             system: systemPrompt,
             messages: [
                 { role: "user", content: userPrompt },
             ],
-        });
+            output_config: { format: { type: "json_schema", schema: LISTING_SCHEMA } },
+        } as any) as Anthropic.Message;
+
+        const stop = response.stop_reason as string;
+        if (stop === "refusal") {
+            throw new Error("Claude declined to write the listing");
+        }
+        if (stop === "max_tokens") {
+            throw new Error("Claude's listing was cut off before it finished");
+        }
 
         try {
-            // 🔥 Parse Claude's Response
-            const textContent = response.content.find(block => block.type === "text");
-            let responseText = textContent?.type === "text" ? textContent.text : "{}";
-
-            // 🔥 Extract JSON from markdown code blocks if present
-            const jsonMatch = responseText.match(/```(?:json)?\n?([\s\S]*?)\n?```/);
-            if (jsonMatch) {
-                responseText = jsonMatch[1];
-            }
-
-            const result = JSON.parse(responseText);
+            const result = parseListingAnswer(response.content);
 
             console.log("🟢 Claude Response:", result);
 

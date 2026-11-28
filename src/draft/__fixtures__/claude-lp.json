@@ -13,37 +13,22 @@
     "stop_sequence": null,
     "usage": { "input_tokens": 3412, "output_tokens": 61 }
   },
-  "submitItem": {
-    "id": "msg_demo_lp_2",
-    "type": "message",
-    "role": "assistant",
-    "model": "claude-haiku-4-5-20251001",
-    "content": [
-      {
-        "type": "tool_use",
-        "id": "toolu_demo_lp_2",
-        "name": "submit_item",
-        "input": {
-          "item": "The Velvet Tides - Midnight Harbor, 12-inch vinyl LP, 1976 original pressing",
-          "categoryId": 176985,
-          "conditionId": 3000,
-          "cardConditionId": null,
-          "specifics": [
-            { "key": "Artist", "value": "The Velvet Tides" },
-            { "key": "Release Title", "value": "Midnight Harbor" },
-            { "key": "Release Year", "value": "1976" },
-            { "key": "Genre", "value": "Rock" },
-            { "key": "Pressing Plant", "value": "Harbor Sound" }
-          ],
-          "upc": "036000291452",
-          "unplaced": ["Catalog number VT-1976 on the spine", "Small seam split at the top of the sleeve"],
-          "packed": { "lengthInches": 15, "widthInches": 15, "heightInches": 3, "pounds": 1, "ounces": 8 }
-        }
-      }
+  "_aboutSubmittedItem": "The item Claude answers with (structured output); demo-shop.ts wraps it in a message as the answer's one text block (submitItem).",
+  "submittedItem": {
+    "item": "The Velvet Tides - Midnight Harbor, 12-inch vinyl LP, 1976 original pressing",
+    "categoryId": 176985,
+    "conditionId": 3000,
+    "cardConditionId": null,
+    "specifics": [
+      { "key": "Artist", "value": "The Velvet Tides" },
+      { "key": "Release Title", "value": "Midnight Harbor" },
+      { "key": "Release Year", "value": "1976" },
+      { "key": "Genre", "value": "Rock" },
+      { "key": "Pressing Plant", "value": "Harbor Sound" }
     ],
-    "stop_reason": "tool_use",
-    "stop_sequence": null,
-    "usage": { "input_tokens": 4120, "output_tokens": 240 }
+    "upc": "036000291452",
+    "unplaced": ["Catalog number VT-1976 on the spine", "Small seam split at the top of the sleeve"],
+    "packed": { "lengthInches": 15, "widthInches": 15, "heightInches": 3, "pounds": 1, "ounces": 8 }
   },
   "generateListing": {
     "title": "The Velvet Tides Midnight Harbor LP 1976 Original Pressing Vinyl Rock",
