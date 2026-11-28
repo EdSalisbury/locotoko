@@ -1,6 +1,11 @@
 // The parts of identifying a draft from photos that don't talk to Claude,
 // eBay or the database, kept apart so they can be tested on their own.
 import { normalizeGtin } from "./gtin";
+import {
+  UNGRADED_CONDITION_ID,
+  categoryTakesCardCondition,
+  takesCardCondition,
+} from "../ebay-condition/card-condition";
 
 export interface CategoryRow {
   id: number;
@@ -43,6 +48,7 @@ export interface Aspect {
 export interface Condition {
   ID: string | number;
   DisplayName: string;
+  Descriptors?: (string | number)[];
 }
 
 export interface Specific {
@@ -51,8 +57,9 @@ export interface Specific {
 }
 
 // The four card conditions Add Item offers for "Ungraded" (4000) cards; these
-// are the values eBay actually accepts (see the eBay API note).
-export const UNGRADED_CONDITION_ID = 4000;
+// are the values eBay actually accepts (see the eBay API note). Only for
+// categories that take a card condition (see card-condition.ts).
+export { UNGRADED_CONDITION_ID };
 export const CARD_CONDITIONS: { id: number; name: string }[] = [
   { id: 400010, name: "Mint/Unplayed" },
   { id: 400015, name: "Lightly Played" },
@@ -121,11 +128,10 @@ export function describeCategoryChoices(choices: CategoryChoice[]): string {
 // What Claude is told about a category once it picks one: its conditions and
 // item specifics (eBay's aspects), with the allowed values where eBay limits
 // them and a few examples otherwise.
-export function describeCategoryDetails(conditions: Condition[], aspects: Aspect[]) {
+export function describeCategoryDetails(conditions: Condition[], aspects: Aspect[], categoryId: number | null = null) {
   return {
     conditions: conditions.map((condition) => ({ id: Number(condition.ID), name: condition.DisplayName })),
-    cardConditions:
-      conditions.some((condition) => Number(condition.ID) === UNGRADED_CONDITION_ID) ? CARD_CONDITIONS : undefined,
+    cardConditions: categoryTakesCardCondition(categoryId, conditions) ? CARD_CONDITIONS : undefined,
     itemSpecifics: aspects.map((aspect) => {
       const selectionOnly = aspect.aspectConstraint?.aspectMode === "SELECTION_ONLY";
       const values = (aspect.aspectValues ?? []).map((value) => value.localizedValue);
@@ -296,7 +302,9 @@ export function parseIdentification(
     }
   }
 
-  let cardConditionId = conditionId === UNGRADED_CONDITION_ID ? asInt(raw.cardConditionId) : null;
+  let cardConditionId = takesCardCondition(categoryId, conditionId, offered.conditions)
+    ? asInt(raw.cardConditionId)
+    : null;
   if (cardConditionId !== null && !CARD_CONDITIONS.some((card) => card.id === cardConditionId)) {
     cardConditionId = null;
   }

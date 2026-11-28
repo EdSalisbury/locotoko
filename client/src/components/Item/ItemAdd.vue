@@ -12,6 +12,7 @@
           :acquisitions="acquisitions"
           :conditions="conditions"
           :ebay-card-condition-options="ebayCardConditionOptions"
+          :show-card-condition="cardConditionApplies"
           :shipping-type-options="shippingTypeOptions"
           @change-template="changeTemplate"
           @lookup-product="lookupProduct"
@@ -35,6 +36,7 @@
 import ItemForm from "./ItemForm.vue";
 import api from "@/api";
 import util from "@/util";
+import { takesCardCondition } from "@/cardCondition";
 import axios from "axios";
 
 export default {
@@ -53,6 +55,8 @@ export default {
       templateOptions: [],
       shippingTypeOptions: [],
       conditions: [],
+      // The category the condition choices above are for (they arrive later).
+      conditionsLoadedFor: 0,
       ebayCardConditionOptions: [],
       acquisitions: [],
       form: {
@@ -90,6 +94,14 @@ export default {
         prompt: "",
       },
     };
+  },
+  computed: {
+    // Card Condition only for trading card singles set to Ungraded.
+    cardConditionApplies() {
+      const categoryId = Number(this.form.ebayCategoryId) || 0;
+      const conditions = this.conditionsLoadedFor === categoryId ? this.conditions : [];
+      return takesCardCondition(categoryId, this.form.ebayConditionId, conditions);
+    },
   },
   watch: {
     "form.weight": {
@@ -189,6 +201,7 @@ export default {
         // Ignore an answer for a category that's no longer the chosen one.
         if (this.conditionsCategoryId === id) {
           this.conditions = conditions;
+          this.conditionsLoadedFor = id;
           this.ensureCardConditionSelection();
         }
       } catch (err) {
@@ -252,13 +265,13 @@ export default {
       this.imageSortKeys[a] = this.imageSortKeys[b];
       this.imageSortKeys[b] = tmpKey;
     },
+    // A card single set to Ungraded starts on the first card condition. Any
+    // other item keeps whatever is stored, unshown and never sent.
     ensureCardConditionSelection() {
-      if (parseInt(this.form.ebayConditionId) === 4000) {
+      if (this.cardConditionApplies) {
         if (!this.form.ebayCardConditionValueId && this.ebayCardConditionOptions.length) {
           this.form.ebayCardConditionValueId = this.ebayCardConditionOptions[0].value;
         }
-      } else {
-        this.form.ebayCardConditionValueId = "";
       }
     },
     changeSpecifics() {
@@ -413,7 +426,7 @@ export default {
       }
 
       const cardConditionValue = parseInt(this.form.ebayCardConditionValueId);
-      if (!Number.isNaN(cardConditionValue)) {
+      if (this.cardConditionApplies && !Number.isNaN(cardConditionValue)) {
         this.payload.ebayCardConditionValueId = cardConditionValue;
       } else {
         delete this.payload.ebayCardConditionValueId;

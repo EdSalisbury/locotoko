@@ -233,7 +233,7 @@ export class IdentifyService {
       if (typeof requested === "number" && categoryIds.has(requested)) {
         chosenCategory = requested;
         ({ conditions, aspects } = await this.lookUp(details, requested));
-        result = describeCategoryDetails(conditions, aspects);
+        result = describeCategoryDetails(conditions, aspects, requested);
       } else if (requested === null || requested === undefined) {
         chosenCategory = null;
         conditions = [];

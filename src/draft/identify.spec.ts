@@ -54,9 +54,16 @@ describe("a category's details for Claude", () => {
     });
   });
 
-  it("offers the card conditions when the category has Ungraded (4000)", () => {
-    const details = describeCategoryDetails([{ ID: "4000", DisplayName: "Ungraded" }], []);
+  it("offers the card conditions when the category's Ungraded (4000) takes a card condition", () => {
+    const details = describeCategoryDetails([{ ID: "4000", DisplayName: "Ungraded", Descriptors: ["40001"] }], [], 261328);
     expect(details.cardConditions.map((card) => card.id)).toEqual([400010, 400015, 400016, 400017]);
+    const known = describeCategoryDetails([{ ID: "4000", DisplayName: "Ungraded" }], [], 183454);
+    expect(known.cardConditions).toHaveLength(4);
+  });
+
+  it("offers no card conditions where 4000 means something else (Very Good for video games)", () => {
+    const details = describeCategoryDetails([{ ID: "4000", DisplayName: "Very Good" }], [], 139973);
+    expect(details.cardConditions).toBeUndefined();
   });
 });
 
@@ -111,6 +118,14 @@ describe("checking Claude's answer", () => {
       400015,
     );
     expect(parseIdentification({ categoryId: 183454, conditionId: 4000, cardConditionId: 1 }, cards).cardConditionId).toBeNull();
+    const games = {
+      categoryIds: new Set([139973]),
+      conditions: [{ ID: "4000", DisplayName: "Very Good" }],
+      aspects: [],
+    };
+    expect(
+      parseIdentification({ categoryId: 139973, conditionId: 4000, cardConditionId: 400010 }, games).cardConditionId,
+    ).toBeNull();
   });
 });
 
