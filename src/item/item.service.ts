@@ -12,6 +12,7 @@ import { CreateItemDto, EditItemDto } from "./dto";
 import { decodeSpecialChars, getWeeksDiff } from "../util";
 import { EbayCategoryService } from "../ebay-category/ebay-category.service";
 import { doesNotReject } from "assert";
+import { changedSinceWhere } from "./changed-since";
 
 @Injectable()
 export class ItemService {
@@ -173,6 +174,25 @@ export class ItemService {
     await this.getCategories();
     const items = await this.prisma.item.findMany({
       select: this.itemSelection,
+    });
+    return items
+      .map(this.titleMap)
+      .map(this.weeksActiveMap)
+      .map(this.totalPriceMap)
+      .map(this.categoryMap)
+      .map(this.locationMap)
+      .map(this.statusMap)
+      .map(this.ownerMap);
+  }
+
+  // The rows the items list needs to refresh: new items and ones saved since
+  // the newest change it holds (a draft finishing or failing identification,
+  // an edit in another tab), in the same shape as getItems.
+  async getItemsChangedSince(since: Date) {
+    await this.getCategories();
+    const items = await this.prisma.item.findMany({
+      select: this.itemSelection,
+      where: changedSinceWhere(since),
     });
     return items
       .map(this.titleMap)

@@ -92,6 +92,29 @@ import DataTable from "@/components/DataTable.vue";
 
 const MIN_PRICE_THRESHOLD = parseFloat(import.meta.env.VUE_APP_MIN_PRICE || "9.99");
 
+// How often the open list asks the server what changed. A new draft from
+// Lucida should show up within a few seconds, and a look that finds nothing
+// is one small query, so: every 3 s while a draft is being identified, every
+// 5 s otherwise. Nothing is asked while the browser tab is hidden.
+const POLL_IDENTIFYING_MS = 3000;
+const POLL_IDLE_MS = 5000;
+
+// A row as the list shows it (the price with two decimals, the totals as numbers).
+const listRow = (item) => ({
+  ...item,
+  price: Number(item.price).toFixed(2),
+  shippingPrice: parseFloat(item.shippingPrice),
+  totalPrice: parseFloat(item.totalPrice),
+});
+
+const STATUS_FILTERS = {
+  all: () => true,
+  draft: (item) => item.status === "draft",
+  active: (item) => item.status === "active",
+  sold: (item) => item.status === "sold",
+  ended: (item) => item.status === "ended",
+};
+
 export default {
   components: { DataTable },
   data() {
@@ -100,6 +123,15 @@ export default {
       allItems: [],
       categories: [],
       token: "",
+      // Which Show button was pressed last, so new items join the list only
+      // when they belong in it.
+      statusFilter: "all",
+      // The newest updatedAt the list has seen: the next poll asks for what
+      // changed from then on.
+      newestChange: "",
+      pollTimer: null,
+      polling: false,
+      stopped: false,
       columns: [
         {
           name: "title",
@@ -138,10 +170,78 @@ export default {
     this.token = this.$cookie.get("token");
     if (!this.token) {
       this.$router.push({ path: "/login" });
+      return;
     }
     await this.getItems();
+    document.addEventListener("visibilitychange", this.visibilityChanged);
+    this.schedulePoll();
+  },
+  beforeUnmount() {
+    this.stopped = true;
+    clearTimeout(this.pollTimer);
+    document.removeEventListener("visibilitychange", this.visibilityChanged);
   },
   methods: {
+    noteChange(updatedAt) {
+      if (updatedAt && (!this.newestChange || new Date(updatedAt) > new Date(this.newestChange))) {
+        this.newestChange = updatedAt;
+      }
+    },
+    schedulePoll() {
+      clearTimeout(this.pollTimer);
+      if (this.stopped || document.hidden) {
+        return;
+      }
+      const identifying = this.allItems.some((item) => item.identifyStatus === "identifying");
+      this.pollTimer = setTimeout(this.pollChanges, identifying ? POLL_IDENTIFYING_MS : POLL_IDLE_MS);
+    },
+    visibilityChanged() {
+      // Hidden: stop asking. Back in view: catch up straight away.
+      if (document.hidden) {
+        clearTimeout(this.pollTimer);
+      } else {
+        this.pollChanges();
+      }
+    },
+    // Fold in what changed since the last look: new items appear (when they
+    // fit the Show filter), and changed rows update where they are, keeping
+    // their place in the order (their Updated At stays as loaded) so nothing
+    // moves under the cursor. Paging, sorting, the filter box and checkboxes
+    // are left alone.
+    async pollChanges() {
+      if (this.polling || this.stopped || !this.newestChange) {
+        this.schedulePoll();
+        return;
+      }
+      this.polling = true;
+      try {
+        const changed = await api.getItemsChangedSince(this.token, this.newestChange);
+        for (const fresh of changed) {
+          this.noteChange(fresh.updatedAt);
+          const row = listRow(fresh);
+          const existing = this.allItems.find((item) => item.id === row.id);
+          if (existing) {
+            const update = { ...row, updatedAt: existing.updatedAt };
+            Object.assign(existing, update);
+            const shown = this.items.find((item) => item.id === row.id);
+            if (shown && shown !== existing) {
+              Object.assign(shown, update);
+            }
+          } else {
+            this.allItems.push(row);
+            if (STATUS_FILTERS[this.statusFilter](row)) {
+              this.items.push(row);
+            }
+          }
+        }
+      } catch (err) {
+        // A missed look is fine; the next one catches up.
+        console.error(err);
+      } finally {
+        this.polling = false;
+        this.schedulePoll();
+      }
+    },
     // An inline edit in the table (Location or Price): save it, and if the
     // item is listed, revise the eBay listing too. Was a $on listener, which
     // Vue 3 removed; the table now emits cellDataModified.
@@ -186,14 +286,12 @@ export default {
       }
     },
     async getItems() {
-      this.allItems = await api.getItems(this.token);
-      this.allItems = this.allItems.map((item) => ({
-        ...item,
-        price: item.price.toFixed(2),
-        shippingPrice: parseFloat(item.shippingPrice),
-        totalPrice: parseFloat(item.totalPrice),
-      }));
-      this.items = this.allItems.slice();
+      const items = await api.getItems(this.token);
+      this.allItems = items.map(listRow);
+      for (const item of this.allItems) {
+        this.noteChange(item.updatedAt);
+      }
+      this.items = this.allItems.filter(STATUS_FILTERS[this.statusFilter]);
     },
     async updateItem(itemId) {
       const newItem = await api.getItem(this.token, itemId);
@@ -312,20 +410,24 @@ export default {
       };
       await api.updateItem(this.token, id, request);
     },
+    showStatus(filter) {
+      this.statusFilter = filter;
+      this.items = this.allItems.filter(STATUS_FILTERS[filter]);
+    },
     showAll() {
-      this.items = this.allItems.slice();
+      this.showStatus("all");
     },
     showDrafts() {
-      this.items = this.allItems.filter((item) => item.status === "draft").slice();
+      this.showStatus("draft");
     },
     showActive() {
-      this.items = this.allItems.filter((item) => item.status === "active").slice();
+      this.showStatus("active");
     },
     showSold() {
-      this.items = this.allItems.filter((item) => item.status === "sold").slice();
+      this.showStatus("sold");
     },
     showEnded() {
-      this.items = this.allItems.filter((item) => item.status === "ended").slice();
+      this.showStatus("ended");
     },
     async deleteItem(id) {
       try {
