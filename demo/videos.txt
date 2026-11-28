@@ -23,3 +23,4 @@
 0.59.0  API Keys page; drafts made from photos show Identifying… or why it failed
 0.62.0  Add Item and Edit Item share one form, in listing order
 0.64.0  Items list updates itself: new drafts appear, Identifying rows finish
+0.67.0  Items list keeps its view (Show, filter, sort, page) in the address; Edit returns to it
