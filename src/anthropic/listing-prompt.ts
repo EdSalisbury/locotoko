@@ -82,6 +82,8 @@ Put a blank line between sections.
 Facts only:
 - State only what the details here give you: the prompt, the item specifics, the facts read from the photos and the facts looked up on the web. Leave out anything you can't find in them rather than guessing, including trivia, history, reputation, "tested" or "working" claims and contents nobody listed.
 - When nothing says what condition it's in or what's included, say only what the details support and point to the photos.
+- Never call an item complete, "CIB" or "complete in case" unless the facts say every piece was seen in the photos. Otherwise say what's there, worded the way the facts word it (such as "Disc and Case, No Manual"), and list only what's there under "What's included:".
+- A store's insert (GameStop, EB Games), a rental case (Blockbuster, Hollywood Video) or a generic replacement case isn't the original packaging: say so plainly under "Condition:" (never as "stickers"), and never call it the original case or artwork.
 
 Tone:
 - Friendly and plain. No exclamation-point hype, no superlatives ("classic", "legendary", "must-have", "fantastic opportunity", "don't miss out") and no emoji anywhere.`;

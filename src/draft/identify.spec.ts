@@ -227,6 +227,8 @@ describe("filling the draft like Add Item", () => {
       notes: ["Claude suggested category 1"],
       lookedUp: [],
       packed: null,
+      included: null,
+      completeness: null,
     };
     expect(generationPrompt(identification)).toBe("Midnight Harbor LP\nUPC: 036000291452");
     expect(generationNotes(identification)).toEqual(["Catalog number VT-1976"]);

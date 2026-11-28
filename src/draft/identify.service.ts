@@ -50,6 +50,11 @@ Rules:
 - Condition: pick from the category's conditions only if the photos show it plainly (sealed, a visibly used copy); otherwise null.
 - Item specifics: use the category's names exactly; for ones with allowed values, use one of those values.
 - Anything useful you read but couldn't place (an edition note, a printing, a defect, a serial number, rental stickers) goes in unplaced, as short plain phrases about this copy.
+- included: before calling anything complete, go through the photos piece by piece and record what's actually there. Never write "complete" or "CIB" anywhere yourself; Locotoko works that out from included.
+  - Games (disc, cartridge or game card): the media itself, the case, the cover art and the manual, each "seen", "missing" (the photos show it isn't there, such as an open case with no manual) or "unsure" (the photos can't settle it, such as a manual that could be under the disc, or a back cover that isn't shown).
+  - The case: "original" (the game's own kind of case), "rental" (a Blockbuster, Hollywood Video or other rental case; name the store), "generic" (a plain replacement case) or "unsure".
+  - The cover art: "original" (the publisher's printed artwork), "store_insert" (a store's own insert in the sleeve instead, such as GameStop's "SAVE 10%" / "TRADE" insert or EB Games'; name the store), "none" or "unsure". Store inserts and rental cases aren't stickers: record them here, not in unplaced.
+  - Anything else: list the pieces that make that kind of item complete (box, inserts, accessories, cables, pieces of a set), each seen, missing or unsure.
 - lookedUp: each fact a search result confirmed, as a short phrase ("Released in 2006", "Published by Ubisoft"), with the address of the result page it came from. Leave out anything no result confirmed.
 - packed: estimate the parcel the item ships in. The store wraps everything fully in bubble wrap and ships it in a box, so allow about an inch or two of padding on every side, the box itself and the wrap. Work from what the item is, its size in the photos and any dimensions or weight a search found. Round up to whole inches and ounces. A reasonable approximation is the goal (a PS2 game in its case packs to about 9 x 6 x 2 inches, 10 ounces); this estimate is the one exception to the no-guessing rule.`;
 
@@ -77,7 +82,8 @@ const TOOLS: Anthropic.Tool[] = [
       properties: {
         item: {
           type: "string",
-          description: "What the item is, in one plain sentence (e.g. 'Halo 3 for Xbox 360, complete in case with manual').",
+          description:
+            "What the item is, in one plain sentence, saying only what the photos show (e.g. 'Halo 3 for Xbox 360, disc in its original case with the manual').",
         },
         categoryId: { type: ["integer", "null"] },
         conditionId: { type: ["integer", "null"] },
@@ -104,6 +110,41 @@ const TOOLS: Anthropic.Tool[] = [
             required: ["fact", "source"],
           },
         },
+        included: {
+          type: "object",
+          description: "What's included, read piece by piece from the photos (see the rules).",
+          properties: {
+            kind: { type: "string", enum: ["game", "other"] },
+            game: {
+              type: ["object", "null"],
+              description: "For video games only.",
+              properties: {
+                mediaType: { type: "string", enum: ["disc", "cartridge", "card"] },
+                media: { type: "string", enum: ["seen", "missing", "unsure"] },
+                case: { type: "string", enum: ["seen", "missing", "unsure"] },
+                caseType: { type: "string", enum: ["original", "rental", "generic", "unsure"] },
+                rentalStore: { type: ["string", "null"] },
+                artwork: { type: "string", enum: ["original", "store_insert", "none", "unsure"] },
+                insertStore: { type: ["string", "null"] },
+                manual: { type: "string", enum: ["seen", "missing", "unsure"] },
+              },
+              required: ["mediaType", "media", "case", "caseType", "artwork", "manual"],
+            },
+            pieces: {
+              type: "array",
+              description: "For anything that isn't a game: each piece that makes it complete.",
+              items: {
+                type: "object",
+                properties: {
+                  piece: { type: "string" },
+                  seen: { type: "string", enum: ["seen", "missing", "unsure"] },
+                },
+                required: ["piece", "seen"],
+              },
+            },
+          },
+          required: ["kind"],
+        },
         packed: {
           type: "object",
           description:
@@ -118,7 +159,7 @@ const TOOLS: Anthropic.Tool[] = [
           required: ["lengthInches", "widthInches", "heightInches", "pounds", "ounces"],
         },
       },
-      required: ["item", "categoryId", "conditionId", "specifics", "upc", "unplaced", "packed"],
+      required: ["item", "categoryId", "conditionId", "specifics", "upc", "unplaced", "included", "packed"],
     },
   },
 ];

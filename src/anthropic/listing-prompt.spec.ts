@@ -90,3 +90,12 @@ describe("Ed's listing standard in the writing request", () => {
     expect(text).toContain("- Published by Ubisoft (ubisoft.com)");
   });
 });
+
+describe("completeness in the writing rules", () => {
+  it("never allows complete or CIB unless every piece was seen, and names store and rental packaging", () => {
+    const request = listingUserPrompt("Medal of Honor Frontline PS2", "Platform: Sony PlayStation 2");
+    expect(request).toContain('Never call an item complete, "CIB" or "complete in case" unless the facts say every piece was seen');
+    expect(request).toContain("isn't the original packaging");
+    expect(request).toContain('(never as "stickers")');
+  });
+});

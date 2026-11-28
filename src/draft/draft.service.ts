@@ -16,6 +16,7 @@ import {
   shippingFields,
 } from "./identify";
 import { PhotoError, UploadedPhoto, storeUploadedPhotos, toClaudePhoto } from "./photos";
+import { claimsComplete } from "./completeness";
 
 export type DraftStatus = "identifying" | "ready" | "failed";
 
@@ -232,12 +233,28 @@ export class DraftService {
       await this.prisma.item.update({ where: { id }, data: fields });
 
       step = "Writing the title and description";
-      const generated = await this.anthropic.generateListing(
+      const writingNotes = generationNotes(identification);
+      let generated = await this.anthropic.generateListing(
         generationPrompt(identification),
         specifics,
-        generationNotes(identification),
+        writingNotes,
         lookups,
       );
+      // An item that isn't complete must never be written up as complete:
+      // if it was anyway, ask once more with a reminder.
+      const completeness = identification.completeness;
+      if (completeness && !completeness.complete && (claimsComplete(generated?.title) || claimsComplete(generated?.description))) {
+        console.warn(`Draft ${id} was written up as complete, but isn't; writing it again`);
+        generated = await this.anthropic.generateListing(
+          generationPrompt(identification),
+          specifics,
+          [
+            ...writingNotes,
+            `Reminder: the last attempt called it complete or CIB, and it isn't. Don't use the words "complete" or "CIB" at all; call it: ${completeness.wording}.`,
+          ],
+          lookups,
+        );
+      }
       await this.prisma.item.update({
         where: { id },
         data: {
