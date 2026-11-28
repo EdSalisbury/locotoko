@@ -27,6 +27,7 @@
         />
 
         <b-button type="submit" variant="primary" style="margin-top: 10px">Update</b-button>
+        <b-button variant="secondary" style="margin-top: 10px" class="ms-2" @click="cancel">Cancel</b-button>
       </b-form>
     </b-card-body>
   </b-card>
@@ -38,6 +39,7 @@ import ItemForm from "./ItemForm.vue";
 
 import api from "@/api";
 import util from "@/util";
+import { returnPath } from "@/listView";
 import { takesCardCondition } from "@/cardCondition";
 import axios from "axios";
 
@@ -162,6 +164,10 @@ export default {
     this.imageSortKeys = this.form.images.map((_, index) => this.generateSequentialKey(index));
   },
   methods: {
+    // Back to the list view this page was opened from, without saving.
+    cancel() {
+      this.$router.push(returnPath(this.$route));
+    },
 async generatePrompt() {
       try {
         const enrichedPrompt = await this.enrichPromptWithScryfall(this.form.prompt);
@@ -478,7 +484,7 @@ async generatePrompt() {
       try {
         await api.updateItem(this.token, itemId, this.payload);
         this.$toast.success("Edit Item Successful");
-        this.$router.push({ path: "/items" });
+        this.$router.push(returnPath(this.$route));
       } catch (err) {
         this.$toast.error("Edit Item Unsuccessful!</br>Reasons:</br>" + err.response, {
           duration: 0,
@@ -493,7 +499,7 @@ async generatePrompt() {
           });
           console.log(response);
           this.$toast.success("Edit eBay Listing Successful");
-          this.$router.push({ path: "/items" });
+          this.$router.push(returnPath(this.$route));
         } catch (err) {
           let messages = [];
 

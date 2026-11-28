@@ -4,7 +4,7 @@
     <b-card-body>
       <b-button-toolbar>
         <b-button-group class="mx-1">
-          <router-link to="/addItem"><b-button variant="primary">Add Item</b-button></router-link>
+          <router-link :to="{ path: '/addItem', query: { back: $route.fullPath } }"><b-button variant="primary">Add Item</b-button></router-link>
         </b-button-group>
         <b-button-group class="mx-1">
           <b-button variant="primary" @click="showAll">Show All</b-button>
@@ -15,12 +15,15 @@
         </b-button-group>
       </b-button-toolbar>
       <DataTable
+        v-if="loaded"
         :columns="columns"
         :values="items"
         :paginated="true"
         default-order-column="updatedAt"
         :default-order-direction="false"
+        :state="tableState"
         class="pb-2"
+        @update:state="tableStateChanged"
         @cell-data-modified="cellEdited"
       >
         <!-- <template #price="data"> ${{ Number(data.value.price).toFixed(2) }} </template> -->
@@ -43,18 +46,18 @@
           </a>
         </template>
         <template #actions="data">
-          <b-button-toolbar>
+          <b-button-toolbar :data-item-id="data.value.id">
             <b-button-group v-if="data.value.status === 'draft'" class="mx-1">
               <input
 v-model="data.value.ready" type="checkbox" style="height: 34px; width: 34px" class="p-1"
                 @change="ready(data.value.id, data.value.ready)" /> </b-button-group><b-button-group class="mx-1">
-              <router-link :to="'/viewItem/' + data.value.id">
+              <router-link :to="{ path: '/viewItem/' + data.value.id, query: { back: $route.fullPath } }">
                 <b-button class="p-1" variant="primary">
                   <i class="bi bi-eye-fill" />
                 </b-button>
               </router-link>
 
-              <router-link :to="'/editItem/' + data.value.id">
+              <router-link :to="{ path: '/editItem/' + data.value.id, query: { back: $route.fullPath } }">
                 <b-button class="p-1" variant="primary">
                   <i class="bi bi-pencil-fill" />
                 </b-button>
@@ -80,7 +83,7 @@ class="p-1" :variant="'danger'" @click="data.value.status === 'ended' || data.va
           </b-button-toolbar>
         </template>
       </DataTable>
-      <router-link to="/addItem"><b-button variant="primary">Add Item</b-button></router-link>
+      <router-link :to="{ path: '/addItem', query: { back: $route.fullPath } }"><b-button variant="primary">Add Item</b-button></router-link>
     </b-card-body>
   </b-card>
 </template>
@@ -89,6 +92,7 @@ class="p-1" :variant="'danger'" @click="data.value.status === 'ended' || data.va
 import api from "@/api";
 import itemUtils from "./itemUtils";
 import DataTable from "@/components/DataTable.vue";
+import { LIST_PATH, queryFromView, recallSpot, rememberSpot, sameView, viewFromQuery } from "@/listView";
 
 const MIN_PRICE_THRESHOLD = parseFloat(import.meta.env.VUE_APP_MIN_PRICE || "9.99");
 
@@ -117,15 +121,23 @@ const STATUS_FILTERS = {
 
 export default {
   components: { DataTable },
+  // Leaving for an item (or anywhere): remember where the list was, and which
+  // item was opened, so coming back (Update, Cancel, Back) lands there.
+  beforeRouteLeave(to, from) {
+    rememberSpot(from.fullPath, window.scrollY, to.params?.id);
+  },
   data() {
     return {
       items: [],
       allItems: [],
+      loaded: false,
+      // Show choice, filter, sort and page, kept in the address (listView.js).
+      view: viewFromQuery(this.$route.query),
       categories: [],
       token: "",
       // Which Show button was pressed last, so new items join the list only
       // when they belong in it.
-      statusFilter: "all",
+      statusFilter: viewFromQuery(this.$route.query).show,
       // The newest updatedAt the list has seen: the next poll asks for what
       // changed from then on.
       newestChange: "",
@@ -166,6 +178,23 @@ export default {
     };
   },
 
+  computed: {
+    tableState() {
+      return { filter: this.view.q, sortKey: this.view.sort, sortDir: this.view.dir, page: this.view.page };
+    },
+  },
+  watch: {
+    // The address changed under the list (the navbar's Items link, or Back
+    // between list views): show what it says.
+    "$route.query"(query) {
+      if (this.$route.path !== LIST_PATH) return;
+      const view = viewFromQuery(query);
+      if (!sameView(view, this.view)) {
+        this.view = view;
+        this.applyStatus(view.show);
+      }
+    },
+  },
   async created() {
     this.token = this.$cookie.get("token");
     if (!this.token) {
@@ -173,6 +202,8 @@ export default {
       return;
     }
     await this.getItems();
+    this.loaded = true;
+    this.$nextTick(() => this.restoreSpot());
     document.addEventListener("visibilitychange", this.visibilityChanged);
     this.schedulePoll();
   },
@@ -182,6 +213,33 @@ export default {
     document.removeEventListener("visibilitychange", this.visibilityChanged);
   },
   methods: {
+    // The view changed: put it in the address (replacing, so the list's own
+    // changes don't pile up as history steps).
+    setView(changes) {
+      const view = { ...this.view, ...changes };
+      if (sameView(view, this.view)) return;
+      this.view = view;
+      this.$router.replace({ path: LIST_PATH, query: queryFromView(view) });
+    },
+    tableStateChanged(state) {
+      this.setView({ q: state.filter, sort: state.sortKey, dir: state.sortDir, page: state.page });
+    },
+    // Back on the list from an item: scroll to that item's row if it's in
+    // view, else to where the list was (the item may have left the view, say
+    // a draft that's now active).
+    restoreSpot() {
+      const spot = recallSpot(this.$route.fullPath);
+      if (!spot) return;
+      // Rows render a moment after the table; wait for them.
+      setTimeout(() => {
+        const row = spot.itemId && document.querySelector(`[data-item-id="${CSS.escape(spot.itemId)}"]`);
+        if (row) {
+          row.closest("tr")?.scrollIntoView({ block: "center" });
+        } else {
+          window.scrollTo(0, spot.scrollY || 0);
+        }
+      }, 50);
+    },
     noteChange(updatedAt) {
       if (updatedAt && (!this.newestChange || new Date(updatedAt) > new Date(this.newestChange))) {
         this.newestChange = updatedAt;
@@ -291,7 +349,7 @@ export default {
       for (const item of this.allItems) {
         this.noteChange(item.updatedAt);
       }
-      this.items = this.allItems.filter(STATUS_FILTERS[this.statusFilter]);
+      this.items = this.allItems.filter(STATUS_FILTERS[this.statusFilter] ?? STATUS_FILTERS.all);
     },
     async updateItem(itemId) {
       const newItem = await api.getItem(this.token, itemId);
@@ -410,9 +468,14 @@ export default {
       };
       await api.updateItem(this.token, id, request);
     },
-    showStatus(filter) {
+    applyStatus(filter) {
       this.statusFilter = filter;
       this.items = this.allItems.filter(STATUS_FILTERS[filter]);
+    },
+    // A Show button: that view from its first page.
+    showStatus(filter) {
+      this.applyStatus(filter);
+      this.setView({ show: filter, page: 1 });
     },
     showAll() {
       this.showStatus("all");
