@@ -13,8 +13,7 @@ import {
   generationPrompt,
   lookupLines,
   mergeSpecifics,
-  pickTemplate,
-  templateFields,
+  shippingFields,
 } from "./identify";
 import { PhotoError, UploadedPhoto, storeUploadedPhotos, toClaudePhoto } from "./photos";
 
@@ -211,13 +210,14 @@ export class DraftService {
       step = "Identifying the item with Claude";
       const { identification, aspects } = await this.identifier.identify(photos, choices, this.categoryDetails());
 
-      const template = pickTemplate(templates, identification.categoryId, identification.templateName);
-      const specifics = mergeSpecifics(template, aspects, identification.specifics);
+      // No template: a draft gets only what identifying knows (Template and
+      // Location stay blank), with shipping from the packed estimate.
+      const specifics = mergeSpecifics(undefined, aspects, identification.specifics);
       const notes = [...identification.readings, ...identification.notes];
       const lookups = lookupLines(identification.lookedUp);
 
       const fields = {
-        ...templateFields(template),
+        ...shippingFields(identification.packed),
         ...(identification.categoryId !== null ? { ebayCategoryId: identification.categoryId } : {}),
         ebayConditionId: identification.conditionId ?? 0,
         ebayCardConditionValueId:

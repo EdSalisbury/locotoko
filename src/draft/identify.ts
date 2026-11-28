@@ -116,13 +116,10 @@ export function buildCategoryChoices(
     }));
 }
 
+// Just the number and path: identifying never picks a template, and a
+// template's name ("Atari 2600 Game Lot") next to a category only misleads.
 export function describeCategoryChoices(choices: CategoryChoice[]): string {
-  return choices
-    .map((choice) => {
-      const templates = choice.templates.length ? ` (templates: ${choice.templates.join(", ")})` : "";
-      return `${choice.id}: ${choice.path}${templates}`;
-    })
-    .join("\n");
+  return choices.map((choice) => `${choice.id}: ${choice.path}`).join("\n");
 }
 
 // What Claude is told about a category once it picks one: its conditions and
@@ -147,13 +144,24 @@ export function describeCategoryDetails(conditions: Condition[], aspects: Aspect
 export interface RawIdentification {
   item?: unknown;
   categoryId?: unknown;
-  templateName?: unknown;
   conditionId?: unknown;
   cardConditionId?: unknown;
   specifics?: unknown;
   upc?: unknown;
   unplaced?: unknown;
   lookedUp?: unknown;
+  packed?: unknown;
+}
+
+// The packed parcel as identifying estimates it: whole inches, pounds and
+// ounces, matching the item's shipping fields (length is shipSizeDepthInches,
+// as on the item form).
+export interface PackedEstimate {
+  lengthInches: number;
+  widthInches: number;
+  heightInches: number;
+  pounds: number;
+  ounces: number;
 }
 
 // A fact a web search confirmed, with the site it came from (a host name,
@@ -166,7 +174,6 @@ export interface LookedUpFact {
 export interface Identification {
   item: string;
   categoryId: number | null;
-  templateName: string | null;
   conditionId: number | null;
   cardConditionId: number | null;
   specifics: Specific[];
@@ -177,6 +184,8 @@ export interface Identification {
   notes: string[];
   // Facts confirmed by a web search during identifying.
   lookedUp: LookedUpFact[];
+  // The packed size and weight, estimated; null when there's no usable one.
+  packed: PackedEstimate | null;
 }
 
 function asText(value: unknown): string {
@@ -335,13 +344,15 @@ export function parseIdentification(
     notes.push(`Read a barcode number ${upcText}, but it doesn't check out (a digit is likely misread); UPC left blank.`);
   }
 
-  const templateName = asText(raw.templateName) || null;
   const lookedUp = parseLookups(raw.lookedUp, search);
+  const packed = parsePacked(raw.packed);
+  if (!packed) {
+    notes.push("No usable packed size and weight estimate; shipping size and weight left blank.");
+  }
 
   return {
     item: asText(raw.item),
     categoryId,
-    templateName,
     conditionId,
     cardConditionId,
     specifics,
@@ -349,26 +360,75 @@ export function parseIdentification(
     readings,
     notes,
     lookedUp,
+    packed,
   };
 }
 
-// The template Add Item would use for this category: the one Claude named if
-// it's for this category, else the first one for it.
-export function pickTemplate(
-  templates: TemplateRow[],
-  categoryId: number | null,
-  templateName: string | null,
-): TemplateRow | undefined {
-  if (categoryId === null) {
-    return undefined;
+// USPS's limits, roughly: no side over 108 inches, no parcel over 70 lb (150
+// allowed here, for freight-sized oddities); anything outside is nonsense.
+const MAX_SIDE_INCHES = 108;
+const MAX_POUNDS = 150;
+
+function asPositiveNumber(value: unknown): number | null {
+  const number = typeof value === "string" ? Number(value.trim()) : value;
+  return typeof number === "number" && Number.isFinite(number) && number >= 0 ? number : null;
+}
+
+// The packed estimate, rounded up to whole inches and ounces, or null when
+// it's missing or not believable.
+export function parsePacked(raw: unknown): PackedEstimate | null {
+  if (!raw || typeof raw !== "object") {
+    return null;
   }
-  const candidates = templates
-    .filter((template) => template.ebayCategoryId === categoryId)
-    .sort((a, b) => a.name.localeCompare(b.name));
-  const named = templateName
-    ? candidates.find((template) => template.name.toLowerCase() === templateName.toLowerCase())
-    : undefined;
-  return named ?? candidates[0];
+  const value = raw as Record<string, unknown>;
+  const sides = [value.lengthInches, value.widthInches, value.heightInches].map(asPositiveNumber);
+  if (sides.some((side) => side === null || side <= 0 || side > MAX_SIDE_INCHES)) {
+    return null;
+  }
+  const pounds = asPositiveNumber(value.pounds ?? 0);
+  const ounces = asPositiveNumber(value.ounces ?? 0);
+  if (pounds === null || ounces === null) {
+    return null;
+  }
+  const totalOunces = Math.ceil(pounds * 16 + ounces);
+  if (totalOunces <= 0 || totalOunces > MAX_POUNDS * 16) {
+    return null;
+  }
+  const [lengthInches, widthInches, heightInches] = sides.map((side) => Math.ceil(side as number));
+  return {
+    lengthInches,
+    widthInches,
+    heightInches,
+    pounds: Math.floor(totalOunces / 16),
+    ounces: totalOunces % 16,
+  };
+}
+
+// A draft's shipping fields from the estimate: always Calculated, with Add
+// Item's rough postage figure. Without an estimate, size and weight stay
+// blank for Ed to fill in.
+export const CALCULATED_SHIPPING_TYPE = 99;
+
+export function shippingFields(packed: PackedEstimate | null) {
+  const size = {
+    width: packed?.widthInches ?? 0,
+    height: packed?.heightInches ?? 0,
+    length: packed?.lengthInches ?? 0,
+  };
+  const pounds = packed?.pounds ?? 0;
+  return {
+    shippingType: CALCULATED_SHIPPING_TYPE,
+    shippingPrice: shippingPriceFor(CALCULATED_SHIPPING_TYPE, pounds, size).toFixed(2),
+    ...(packed
+      ? {
+          shipWeightPounds: packed.pounds,
+          shipWeightOunces: packed.ounces,
+          shipSizeWidthInches: size.width,
+          shipSizeHeightInches: size.height,
+          shipSizeDepthInches: size.length,
+        }
+      : {}),
+  };
 }
 
 function parseSpecificsList(text: string | null | undefined): Specific[] {
@@ -392,8 +452,9 @@ function parseSpecificsList(text: string | null | undefined): Specific[] {
   return [];
 }
 
-// The item specifics list as Add Item would start it (the template's, or the
-// category's own with required ones first), filled with what Claude read.
+// The item specifics list: the category's own with required ones first (or a
+// template's, when one is given), filled with what Claude read. Drafts from
+// photos never get a template's.
 export function mergeSpecifics(template: TemplateRow | undefined, aspects: Aspect[], identified: Specific[]): Specific[] {
   let base: Specific[];
   if (template) {
@@ -433,31 +494,6 @@ export function shippingPriceFor(
   const billableWeight = Math.max(1, Math.max(pounds || 0, dimensionalWeight));
   const rawPrice = 5 + 2 * billableWeight;
   return Number((rawPrice * 0.8).toFixed(2));
-}
-
-// The fields a template fills when it's chosen in Add Item.
-export function templateFields(template: TemplateRow | undefined) {
-  if (!template) {
-    return {};
-  }
-  const pounds = template.shipWeightPounds || 0;
-  const size = {
-    width: template.shipSizeWidthInches || 0,
-    height: template.shipSizeHeightInches || 0,
-    length: template.shipSizeDepthInches || 0,
-  };
-  const shippingType = template.shippingType ?? 99;
-  return {
-    templateId: template.id,
-    shipWeightPounds: pounds,
-    shipWeightOunces: template.shipWeightOunces || 0,
-    shipSizeWidthInches: size.width,
-    shipSizeHeightInches: size.height,
-    shipSizeDepthInches: size.length,
-    location: template.location || "",
-    shippingType,
-    shippingPrice: shippingPriceFor(shippingType, pounds, size).toFixed(2),
-  };
 }
 
 // The prompt the existing title and description generation gets. What was
