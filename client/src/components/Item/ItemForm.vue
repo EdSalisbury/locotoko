@@ -1,10 +1,12 @@
 <template>
-  <!-- The fields Add Item and Edit Item share, in the order an item gets
-       listed: photos; what it is; title and description; price and shipping;
-       owner and acquisition; listing and sale last. Both pages use this one
-       layout so they can't drift apart; each page keeps its own loading,
-       saving and handlers (the events below). Fields only an existing item
-       can have are shown disabled on Add. -->
+  <!-- The fields Add Item and Edit Item share, in Add Item's layout as it was
+       before v0.62.0 (Add is the page used most): template and UPC; listing
+       user and owner; category; condition, quantity, price and acquisition;
+       specifics; prompt, title and description; shipping and location;
+       photos. Fields only an existing item can have (listing and sale) come
+       last, shown disabled on Add. Both pages use this one layout so they
+       can't drift apart; each page keeps its own loading, saving and handlers
+       (the events below). -->
   <div>
     <b-alert :model-value="form.identifyStatus === 'identifying'" variant="info">
       Identifying this item from its photos… Reload in a minute to see what was filled in.
@@ -12,24 +14,6 @@
     <b-alert :model-value="form.identifyStatus === 'failed'" variant="danger">
       Identifying from the photos didn't finish: {{ form.identifyError }}. Fill in the rest by hand.
     </b-alert>
-
-    <h2 class="item-form-section">Photos</h2>
-    <b-row class="m-0 p-0">
-      <b-col xs="5" class="m-0 ps-0 pe-2">
-        <CameraInput @photo-taken="$emit('photo-taken', $event)" />
-      </b-col>
-      <b-col xs="auto" class="m-0 ps-0 pe-0">
-        <ImageView
-          :images="form.images"
-          :edit="true"
-          @delete-image="$emit('delete-image', $event)"
-          @move-image-left="$emit('move-image-left', $event)"
-          @move-image-right="$emit('move-image-right', $event)"
-        />
-      </b-col>
-    </b-row>
-
-    <h2 class="item-form-section">What it is</h2>
     <b-alert :model-value="noteLines.length > 0 || lookupLines.length > 0" variant="secondary">
       <template v-if="noteLines.length">
         <b>Also read from the photos:</b>
@@ -44,6 +28,7 @@
         </ul>
       </template>
     </b-alert>
+
     <b-container fluid class="m-0 p-0">
       <b-row class="m-0 p-0">
         <b-col xs="6" class="m-0 ps-0 pe-2">
@@ -64,14 +49,25 @@
         </b-col>
       </b-row>
     </b-container>
+    <b-container fluid class="m-0 p-0">
+      <b-row class="m-0 pt-2">
+        <b-col xs="6" class="m-0 ps-0 pe-2">
+          <SelectInput v-model="form.listingUserId" label="Listing User" :options="users" />
+        </b-col>
+        <b-col xs="6" class="m-0 ps-0 pe-0">
+          <SelectInput v-model="form.ownerId" label="Item Owner" :options="owners" :required="true" />
+        </b-col>
+      </b-row>
+    </b-container>
     <EbayCategoryChooser
       :key="form.ebayCategoryId"
       v-model="form.ebayCategoryId"
       @update:model-value="$emit('change-category', $event)"
     />
+
     <b-container fluid class="p-0">
       <b-row class="m-0 p-0">
-        <b-col xs="6" class="m-0 ps-0 pe-2">
+        <b-col xs="3" class="m-0 ps-0 pe-2">
           <SelectInput
             v-model="form.ebayConditionId"
             label="Condition"
@@ -79,18 +75,27 @@
             @update:model-value="$emit('change-specifics')"
           />
         </b-col>
-        <b-col v-if="parseInt(form.ebayConditionId) === 4000" xs="6" class="m-0 p-0">
+        <b-col v-if="parseInt(form.ebayConditionId) === 4000" xs="3" class="m-0 ps-0 pe-2">
           <SelectInput
             v-model="form.ebayCardConditionValueId"
             label="Card Condition"
             :options="ebayCardConditionOptions"
           />
         </b-col>
+        <b-col xs="3" class="m-0 ps-0 pe-2">
+          <TextInput v-model="form.quantity" label="Quantity" />
+        </b-col>
+        <b-col xs="3" class="m-0 ps-0 pe-2">
+          <TextInput v-model="form.price" label="Price" />
+        </b-col>
+        <b-col xs="3" class="m-0 p-0">
+          <SelectInput v-model="form.acquisitionId" label="Acquisition" :options="acquisitions" />
+        </b-col>
       </b-row>
     </b-container>
+
     <SpecificInput v-model="form.specifics" @update:model-value="$emit('change-specifics')" />
 
-    <h2 class="item-form-section">Title and description</h2>
     <b-container fluid class="section">
       <b-row>
         <b-col cols="11">
@@ -102,6 +107,7 @@
         </b-col>
       </b-row>
     </b-container>
+
     <TextInput
       v-model="form.title"
       label="Title"
@@ -115,69 +121,64 @@
       <b-form-textarea v-model="form.description" rows="5" max-rows="10" />
     </b-container>
 
-    <h2 class="item-form-section">Price and shipping</h2>
-    <b-container fluid class="p-0">
-      <b-row class="m-0 p-0">
-        <b-col xs="6" class="m-0 ps-0 pe-2">
-          <TextInput v-model="form.price" label="Price" />
-        </b-col>
-        <b-col xs="6" class="m-0 p-0">
-          <TextInput v-model="form.quantity" label="Quantity" />
-        </b-col>
-      </b-row>
-    </b-container>
     <b-container fluid class="m-0 p-0">
       <b-row class="m-0 p-0">
         <b-col xs="6" class="m-0 ps-0 pe-2">
           <ShippingInput :weight="form.weight" :size="form.size" />
         </b-col>
+
         <b-col xs="6" class="m-0 p-0">
-          <SelectInput
+          <b-container fluid class="m-0 p-0">
+            <b-row class="m-0">
+              <b-col class="m-0 p-0">
+                <TextInput v-model="form.location" label="Location" />
+              </b-col>
+            </b-row>
+          </b-container>
+        </b-col>
+      </b-row>
+      <b-row>
+        <b-col
+          ><SelectInput
             v-model="form.shippingType"
             label="Shipping Type"
             :options="shippingTypeOptions"
             @update:model-value="$emit('change-shipping-type', $event)"
           />
-          <TextInput v-model="form.shippingPrice" label="Shipping Price" :disabled="true" />
         </b-col>
+        <b-col><TextInput v-model="form.shippingPrice" label="Shipping Price" :disabled="true" /></b-col>
       </b-row>
     </b-container>
 
-    <h2 class="item-form-section">Owner and acquisition</h2>
-    <b-container fluid class="m-0 p-0">
-      <b-row class="m-0 p-0">
-        <b-col xs="6" class="m-0 ps-0 pe-2">
-          <SelectInput v-model="form.ownerId" label="Item Owner" :options="owners" :required="true" />
-        </b-col>
-        <b-col xs="6" class="m-0 p-0">
-          <SelectInput v-model="form.listingUserId" label="Listing User" :options="users" />
-        </b-col>
-      </b-row>
-      <b-row class="m-0 pt-2">
-        <b-col xs="6" class="m-0 ps-0 pe-2">
-          <SelectInput v-model="form.acquisitionId" label="Acquisition" :options="acquisitions" />
-        </b-col>
-        <b-col xs="6" class="m-0 p-0">
-          <TextInput v-model="form.location" label="Location" />
-        </b-col>
-      </b-row>
-    </b-container>
+    <b-row class="m-0 p-0">
+      <b-col xs="5" class="m-0 ps-0 pe-2">
+        <CameraInput @photo-taken="$emit('photo-taken', $event)" />
+      </b-col>
+      <b-col xs="auto" class="m-0 ps-0 pe-0">
+        <ImageView
+          :images="form.images"
+          :edit="true"
+          @delete-image="$emit('delete-image', $event)"
+          @move-image-left="$emit('move-image-left', $event)"
+          @move-image-right="$emit('move-image-right', $event)"
+        />
+      </b-col>
+    </b-row>
 
-    <h2 class="item-form-section">Listing and sale</h2>
-    <b-container fluid class="m-0 p-0">
+    <!-- Listing and sale: only an existing item has these, so Add shows them
+         disabled and doesn't send them. -->
+    <b-container fluid class="p-0" style="margin-top: 10px">
       <b-row class="m-0 p-0">
-        <b-col xs="6" class="m-0 ps-0 pe-2">
+        <b-col xs="3" class="m-0 ps-0 pe-2">
           <TextInput v-model="form.ebayListingId" label="eBay Listing ID" :disabled="isAdd" />
         </b-col>
-        <b-col xs="6" class="m-0 p-0">
+        <b-col xs="3" class="m-0 ps-0 pe-2">
           <TextInput v-model="form.quantitySold" label="Sold Quantity" :disabled="isAdd" />
         </b-col>
-      </b-row>
-      <b-row class="m-0 p-0">
-        <b-col xs="6" class="m-0 ps-0 pe-2">
+        <b-col xs="3" class="m-0 ps-0 pe-2">
           <DateInput v-model="form.soldAt" label="Sold At" :disabled="isAdd" />
         </b-col>
-        <b-col xs="6" class="m-0 p-0">
+        <b-col xs="3" class="m-0 p-0">
           <DateInput v-model="form.endedAt" label="Ended At" :disabled="isAdd" />
         </b-col>
       </b-row>
@@ -248,13 +249,3 @@ export default {
   },
 };
 </script>
-
-<style scoped>
-.item-form-section {
-  font-size: 1.1rem;
-  font-weight: 600;
-  margin: 1.25rem 0 0.25rem;
-  padding-bottom: 0.25rem;
-  border-bottom: 1px solid var(--bs-border-color, #dee2e6);
-}
-</style>
