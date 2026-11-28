@@ -42,4 +42,22 @@ export const recordsAspects: Aspect[] = [
   { localizedAspectName: "Speed", aspectConstraint: { aspectRequired: false, aspectMode: "FREE_TEXT" } },
 ];
 
-export const claudeLp = JSON.parse(fs.readFileSync(path.join(__dirname, "claude-lp.json"), "utf8"));
+// Claude's final answer in the Messages API's documented shape for
+// structured output (output_config.format): the item as JSON in a text
+// block, stop_reason end_turn. before: blocks earlier in the same turn
+// (thinking, a search and its results).
+export function itemAnswer(item: unknown, id = "msg_demo_lp_2", before: unknown[] = []) {
+  return {
+    id,
+    type: "message",
+    role: "assistant",
+    model: "claude-sonnet-5-5",
+    content: [...before, { type: "text", text: JSON.stringify(item) }],
+    stop_reason: "end_turn",
+    stop_sequence: null,
+    usage: { input_tokens: 4120, output_tokens: 240 },
+  };
+}
+
+const recorded = JSON.parse(fs.readFileSync(path.join(__dirname, "claude-lp.json"), "utf8"));
+export const claudeLp = { ...recorded, submitItem: itemAnswer(recorded.submittedItem) };

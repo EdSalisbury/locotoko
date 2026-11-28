@@ -6,6 +6,7 @@ import {
   demoOwners,
   demoPhoto,
   demoTemplates,
+  itemAnswer,
   recordsAspects,
   recordsConditions,
 } from "./__fixtures__/demo-shop";
@@ -184,9 +185,14 @@ describe("drafts from photos", () => {
     expect(prompt).toContain("176985: Music > Records");
     expect(prompt).not.toContain("Record Lot");
     // Claude isn't asked for a template.
-    const submitTool = firstCall.tools.find((tool) => tool.name === "submit_item");
-    expect(submitTool.input_schema.properties.templateName).toBeUndefined();
-    expect(submitTool.input_schema.required).toContain("packed");
+    // The answer comes back as structured output, never as a forced tool
+    // call (Sonnet 5.5 refuses tool_choice "any" and "tool").
+    expect(firstCall.tool_choice).toBeUndefined();
+    expect(firstCall.tools.map((tool) => tool.name)).not.toContain("submit_item");
+    const schema = firstCall.output_config.format.schema;
+    expect(firstCall.output_config.format.type).toBe("json_schema");
+    expect(schema.properties.templateName).toBeUndefined();
+    expect(schema.required).toContain("packed");
   });
 
   it("saves what a web search confirmed and hands it to the writing", async () => {
@@ -209,15 +215,17 @@ describe("drafts from photos", () => {
   });
 
   it("writes it again when an item that isn't complete comes back called complete", async () => {
-    const submit = JSON.parse(JSON.stringify(claudeLp.submitItem));
-    submit.content[0].input.included = {
-      kind: "other",
-      pieces: [
-        { piece: "record", seen: "seen" },
-        { piece: "picture sleeve", seen: "seen" },
-        { piece: "lyric insert", seen: "missing" },
-      ],
-    };
+    const submit = itemAnswer({
+      ...claudeLp.submittedItem,
+      included: {
+        kind: "other",
+        pieces: [
+          { piece: "record", seen: "seen" },
+          { piece: "picture sleeve", seen: "seen" },
+          { piece: "lyric insert", seen: "missing" },
+        ],
+      },
+    });
     const answers = [
       { ...claudeLp.generateListing, title: "The Velvet Tides Midnight Harbor LP 1976 Complete" },
       { ...claudeLp.generateListing, title: "The Velvet Tides Midnight Harbor LP 1976, No Lyric Insert" },
@@ -238,8 +246,10 @@ describe("drafts from photos", () => {
   });
 
   it("doesn't write it again when a complete item is called complete", async () => {
-    const submit = JSON.parse(JSON.stringify(claudeLp.submitItem));
-    submit.content[0].input.included = { kind: "other", pieces: [{ piece: "record", seen: "seen" }] };
+    const submit = itemAnswer({
+      ...claudeLp.submittedItem,
+      included: { kind: "other", pieces: [{ piece: "record", seen: "seen" }] },
+    });
     const { service, anthropic } = setup({
       claude: [claudeLp.chooseCategory, submit],
       generate: async () => ({ ...claudeLp.generateListing, title: "Midnight Harbor LP Complete" }),

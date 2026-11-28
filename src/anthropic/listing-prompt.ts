@@ -88,6 +88,48 @@ Facts only:
 Tone:
 - Friendly and plain. No exclamation-point hype, no superlatives ("classic", "legendary", "must-have", "fantastic opportunity", "don't miss out") and no emoji anywhere.`;
 
+// The writing's answer, as structured output (output_config.format) in the
+// Messages API: title, description and specifics.
+export const LISTING_SCHEMA = {
+  type: "object",
+  properties: {
+    title: { type: "string" },
+    description: { type: "string" },
+    specifics: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: { key: { type: "string" }, value: { type: "string" } },
+        required: ["key", "value"],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ["title", "description", "specifics"],
+  additionalProperties: false,
+};
+
+// The answer's JSON from the response's text blocks (structured output puts
+// it in one; a stray code fence is tolerated). Throws when there's none.
+export function parseListingAnswer(content: { type: string; text?: string }[]): any {
+  const texts = content.filter((block) => block.type === "text").map((block) => block.text ?? "");
+  for (const text of [...texts.slice().reverse(), texts.join("")]) {
+    const trimmed = text.trim().replace(/^```(?:json)?\s*/, "").replace(/\s*```$/, "");
+    if (!trimmed.startsWith("{")) {
+      continue;
+    }
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        return parsed;
+      }
+    } catch {
+      // not this one
+    }
+  }
+  throw new Error("No listing in Claude's answer");
+}
+
 // The system and user prompts for writing an item's title, description and
 // specifics. Plain functions (no NestJS or SDK), so they can be unit tested.
 export function listingSystemPrompt(listingRules: string): string {

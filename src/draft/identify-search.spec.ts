@@ -80,7 +80,7 @@ describe("looking the item up on the web while identifying", () => {
     const claude = claudeWith([refused, claudeLp.chooseCategory, claudeLp.submitItem]);
     const { identification } = await new IdentifyService(claude as any).identify(["photo"], choices, details);
     const retry = (claude.createMessage.mock.calls[1] as any[])[0];
-    expect(retry.tools.map((tool) => tool.name)).toEqual(["choose_category", "submit_item"]);
+    expect(retry.tools.map((tool) => tool.name)).toEqual(["choose_category"]);
     expect(identification.categoryId).toBe(176985);
     expect(identification.notes[identification.notes.length - 1]).toMatch(/^Web lookup didn't help: web search wasn't available/);
   });
