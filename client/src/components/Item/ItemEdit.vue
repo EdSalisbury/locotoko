@@ -8,11 +8,19 @@
       <b-alert :model-value="form.identifyStatus === 'failed'" variant="danger">
         Identifying from the photos didn't finish: {{ form.identifyError }}. Fill in the rest by hand.
       </b-alert>
-      <b-alert :model-value="!!form.identifyNotes" variant="secondary">
-        <b>Also read from the photos:</b>
-        <ul class="mb-0">
-          <li v-for="(note, index) in identifyNoteLines" :key="index">{{ note }}</li>
-        </ul>
+      <b-alert :model-value="!!form.identifyNotes || !!form.identifyLookups" variant="secondary">
+        <template v-if="identifyNoteLines.length">
+          <b>Also read from the photos:</b>
+          <ul class="mb-0">
+            <li v-for="(note, index) in identifyNoteLines" :key="index">{{ note }}</li>
+          </ul>
+        </template>
+        <template v-if="identifyLookupLines.length">
+          <b>Looked up:</b>
+          <ul class="mb-0">
+            <li v-for="(fact, index) in identifyLookupLines" :key="index">{{ fact }}</li>
+          </ul>
+        </template>
       </b-alert>
       <b-form @submit="onSubmit">
         <b-container fluid class="m-0 p-0">
@@ -245,6 +253,9 @@ export default {
     identifyNoteLines() {
       return (this.form.identifyNotes || "").split("\n").filter((line) => line.trim());
     },
+    identifyLookupLines() {
+      return (this.form.identifyLookups || "").split("\n").filter((line) => line.trim());
+    },
   },
   watch: {
     "form.weight": {
@@ -315,6 +326,7 @@ async generatePrompt() {
           // What was read from a Lucida draft's photos; the server passes on
           // the notes about the item itself as facts for the writing.
           notes: this.form.identifyNotes || undefined,
+          lookups: this.form.identifyLookups || undefined,
         };
 
           // 🔥 Ensure specifics is an array of { key, value }

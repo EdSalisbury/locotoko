@@ -40,9 +40,53 @@ describe("identify notes as facts for the title and description", () => {
     expect(text).not.toContain("left blank");
   });
 
-  it("leaves the request as it was when there are no notes (Add Item, older items)", () => {
+  it("has no facts sections when there are no notes (Add Item, older items)", () => {
     const text = listingUserPrompt("Midnight Club PS2 game", "Platform: Sony PlayStation 2");
     expect(text).not.toContain("Facts about this particular item");
-    expect(text).toContain("- Existing Specifics: Platform: Sony PlayStation 2\n\n        For the description");
+    expect(text).not.toContain("Facts about this item looked up on the web");
+    expect(text).toContain("- Item specifics: Platform: Sony PlayStation 2");
+  });
+
+  it("keeps the lookup's own remark out of the facts", () => {
+    expect(itemFacts("Rental sticker on the spine\nWeb lookup didn't help: the search found nothing.")).toEqual([
+      "Rental sticker on the spine",
+    ]);
+  });
+});
+
+describe("Ed's listing standard in the writing request", () => {
+  const text = listingUserPrompt(
+    "Rayman Raving Rabbids for PS2",
+    "Platform: Sony PlayStation 2, Publisher: Ubisoft",
+    "Blockbuster Video rental version",
+    "Released in 2006 (en.wikipedia.org)\nPublished by Ubisoft (ubisoft.com)",
+  );
+
+  it("asks for the standard's title and description sections, in order", () => {
+    expect(text).toContain("Front-load the words buyers search for");
+    expect(text).toContain("alternate spelling");
+    const sections = ["intro paragraph", "\"What's included:\"", '"Condition:"', '"Perfect for:"', "closing line inviting questions"];
+    const positions = sections.map((section) => text.indexOf(section));
+    expect(positions.every((position) => position > 0)).toBe(true);
+    expect([...positions].sort((a, b) => a - b)).toEqual(positions);
+    expect(text).toContain('quantities spelled out ("1x", "3x", "Lot of 5")');
+  });
+
+  it("holds it to the facts it was given, in a plain tone", () => {
+    expect(text).toContain("State only what the details here give you");
+    expect(text).toContain("rather than guessing");
+    expect(text).toContain("No exclamation-point hype");
+    expect(text).toContain("no emoji anywhere");
+    expect(text).not.toContain("with emojis");
+    expect(text).not.toContain("infer a reasonable default");
+  });
+
+  it("carries the fields, the photo notes and the looked-up facts together", () => {
+    expect(text).toContain("- Prompt: Rayman Raving Rabbids for PS2");
+    expect(text).toContain("Publisher: Ubisoft");
+    expect(text).toContain("- Blockbuster Video rental version");
+    expect(text).toContain("Facts about this item looked up on the web");
+    expect(text).toContain("- Released in 2006 (en.wikipedia.org)");
+    expect(text).toContain("- Published by Ubisoft (ubisoft.com)");
   });
 });

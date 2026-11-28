@@ -10,6 +10,7 @@ import {
   recordsConditions,
 } from "./__fixtures__/demo-shop";
 import { draftAnswer } from "./draft-answer";
+import { claudeLpSearched } from "./__fixtures__/claude-search";
 
 // A small in-memory stand-in for the parts of Prisma the drafts use, holding
 // the demo shop. Nothing here touches a database, eBay or Claude.
@@ -135,17 +136,21 @@ describe("drafts from photos", () => {
       "Catalog number VT-1976 on the spine",
       "Small seam split at the top of the sleeve",
       "Pressing Plant: Harbor Sound",
+      // These recorded answers make no web search.
+      "Web lookup didn't help: no search was made.",
     ]);
+    expect(item.identifyLookups).toBeNull();
     // Never a price.
     expect(item.price).toBe("0.00");
 
     // The title and description writing gets what was read but not placed.
-    const [, , notes] = anthropic.generateListing.mock.calls[0] as any[];
+    const [, , notes, lookups] = anthropic.generateListing.mock.calls[0] as any[];
     expect(notes).toEqual([
       "Catalog number VT-1976 on the spine",
       "Small seam split at the top of the sleeve",
       "Pressing Plant: Harbor Sound",
     ]);
+    expect(lookups).toEqual([]);
 
     // One conversation: both turns carry the photos, sent once each as images.
     expect(anthropic.createMessage).toHaveBeenCalledTimes(2);
@@ -153,6 +158,25 @@ describe("drafts from photos", () => {
     const images = firstCall.messages[0].content.filter((block) => block.type === "image");
     expect(images).toHaveLength(2);
     expect(firstCall.messages[0].content.at(-1).text).toContain("176985: Music > Records (templates: Vinyl LP)");
+  });
+
+  it("saves what a web search confirmed and hands it to the writing", async () => {
+    const { service, prisma, anthropic } = setup({
+      claude: [claudeLp.chooseCategory, claudeLpSearched.searchAndSubmit],
+    });
+    await service.createDraft("riley", lpPhotos(), "L-10");
+    await service.idle();
+    const item = prisma.items[0];
+    expect(item.identifyStatus).toBe("ready");
+    expect(item.identifyLookups.split("\n")).toEqual([
+      "Released in 1976 (discogs.com)",
+      "Released on Harbor Records (discogs.com)",
+    ]);
+    // A confirmed specific fills its field.
+    expect(JSON.parse(item.specifics)).toContainEqual({ key: "Release Year", value: "1976" });
+    expect(item.identifyNotes).not.toContain("Web lookup");
+    const [, , , lookups] = anthropic.generateListing.mock.calls[0] as any[];
+    expect(lookups).toEqual(["Released in 1976 (discogs.com)", "Released on Harbor Records (discogs.com)"]);
   });
 
   it("uses the owner named The Hoard when there is one", async () => {

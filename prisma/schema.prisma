@@ -92,6 +92,8 @@ model Item {
   identifyStatus String?
   identifyError String?
   identifyNotes String?
+  // Facts a web search confirmed while identifying, one "fact (site)" per line.
+  identifyLookups String?
 
   @@index([lucidaItemNumber])
   @@map("items")

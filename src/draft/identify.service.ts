@@ -6,8 +6,12 @@ import {
   Condition,
   Identification,
   RawIdentification,
+  SearchOutcome,
+  collectSearchResults,
   describeCategoryChoices,
   describeCategoryDetails,
+  emptySearchOutcome,
+  lookupNote,
   parseIdentification,
 } from "./identify";
 
@@ -23,21 +27,30 @@ export interface IdentifyResult {
   aspects: Aspect[];
 }
 
-const MAX_TURNS = 4;
+// Category pick, a search or two (which can pause a turn), then the item.
+const MAX_TURNS = 8;
+
+// Anthropic's server-side web search: Claude searches within the same
+// conversation and Anthropic runs it (about 1¢ a search). A few at most.
+const WEB_SEARCH_MAX_USES = 3;
+const WEB_SEARCH_TOOL = { type: "web_search_20250305", name: "web_search", max_uses: WEB_SEARCH_MAX_USES };
 
 const SYSTEM_PROMPT = `You identify items for an eBay store's listings from photos of one item (front, back, labels, close-ups).
 
 Work it out from all the photos together, then:
 1. Call choose_category with the category from the store's list that fits best (or null if none fits). You'll get that category's conditions and item specifics.
-2. Call submit_item with what you found.
+2. Once you know what the item is, look it up with web_search (one to three searches) for the real facts: release year, publisher or brand, developer, model or edition, genre, rating, region, original contents, and whatever else the category's item specifics ask for.
+3. Call submit_item with what you found.
 
 Rules:
-- Fill in only what you can read in the photos or know for certain from what you read. Leave anything you'd be guessing out: a blank field is better than a wrong one.
+- Fill in only what you can read in the photos or what a search result confirmed. Never fill anything from memory or a guess: a blank field is better than a wrong one.
+- The photos win over a search about this particular copy (an edition, a variant, what's included). When they disagree, go with the photos and say so in unplaced.
 - Never suggest a price.
 - UPC: only a barcode number you can actually read in a photo, digit for digit. If none is legible, leave it null.
 - Condition: pick from the category's conditions only if the photos show it plainly (sealed, a visibly used copy); otherwise null.
 - Item specifics: use the category's names exactly; for ones with allowed values, use one of those values.
-- Anything useful you read but couldn't place (an edition note, a printing, a defect, a serial number) goes in unplaced, as short plain phrases.`;
+- Anything useful you read but couldn't place (an edition note, a printing, a defect, a serial number, rental stickers) goes in unplaced, as short plain phrases about this copy.
+- lookedUp: each fact a search result confirmed, as a short phrase ("Released in 2006", "Published by Ubisoft"), with the address of the result page it came from. Leave out anything no result confirmed.`;
 
 const TOOLS: Anthropic.Tool[] = [
   {
@@ -85,22 +98,59 @@ const TOOLS: Anthropic.Tool[] = [
         },
         upc: { type: ["string", "null"] },
         unplaced: { type: "array", items: { type: "string" } },
+        lookedUp: {
+          type: "array",
+          description: "Facts a web search result confirmed, each with the address of the page it came from.",
+          items: {
+            type: "object",
+            properties: { fact: { type: "string" }, source: { type: "string" } },
+            required: ["fact", "source"],
+          },
+        },
       },
       required: ["item", "categoryId", "conditionId", "specifics", "upc", "unplaced"],
     },
   },
 ];
 
+// An API refusal that's about the web search tool itself (not enabled for
+// the organization, or not offered for the model): identifying goes on
+// without it.
+function isSearchUnavailable(error: unknown): boolean {
+  const status = (error as { status?: number })?.status;
+  const message = error instanceof Error ? error.message : String(error);
+  return (status === 400 || status === 403 || status === undefined) && /web_search|web search/i.test(message);
+}
+
 // Plain class (no NestJS, so it can be unit tested); DraftModule provides it.
 export class IdentifyService {
   constructor(private anthropic: Pick<AnthropicService, "createMessage">) {}
 
   // One conversation with all the photos: Claude picks a category, gets its
-  // conditions and item specifics, then submits the item.
+  // conditions and item specifics, looks the item up, then submits it.
   async identify(
     photos: string[],
     choices: CategoryChoice[],
     details: CategoryDetailsSource,
+  ): Promise<IdentifyResult> {
+    try {
+      return await this.converse(photos, choices, details, true);
+    } catch (e) {
+      if (!isSearchUnavailable(e)) {
+        throw e;
+      }
+      const reason = (e instanceof Error ? e.message : String(e)).slice(0, 200);
+      console.error(`Web search unavailable, identifying without it: ${reason}`);
+      return this.converse(photos, choices, details, false, reason);
+    }
+  }
+
+  private async converse(
+    photos: string[],
+    choices: CategoryChoice[],
+    details: CategoryDetailsSource,
+    withSearch: boolean,
+    searchUnavailable?: string,
   ): Promise<IdentifyResult> {
     const categoryIds = new Set(choices.map((choice) => choice.id));
 
@@ -108,7 +158,7 @@ export class IdentifyService {
       type: "image",
       source: { type: "base64", media_type: "image/jpeg", data },
     }));
-    // Cache the photos: the follow-up turn sends them again.
+    // Cache the photos: the follow-up turns send them again.
     if (imageBlocks.length) {
       (imageBlocks[imageBlocks.length - 1] as any).cache_control = { type: "ephemeral" };
     }
@@ -127,19 +177,32 @@ export class IdentifyService {
         ],
       },
     ];
+    // The SDK this uses predates server tools; the API takes them as is.
+    const tools = (withSearch ? [...TOOLS, WEB_SEARCH_TOOL] : TOOLS) as Anthropic.Tool[];
+    const system = withSearch
+      ? SYSTEM_PROMPT
+      : SYSTEM_PROMPT + "\n\nWeb search isn't available this time: skip step 2 and leave lookedUp empty.";
 
     let conditions: Condition[] = [];
     let aspects: Aspect[] = [];
     let chosenCategory: number | null = null;
+    const search: SearchOutcome = emptySearchOutcome();
 
     for (let turn = 0; turn < MAX_TURNS; turn++) {
       const response = await this.anthropic.createMessage({
         max_tokens: 4096,
-        system: SYSTEM_PROMPT,
-        tools: TOOLS,
+        system,
+        tools,
         tool_choice: { type: "any" },
         messages,
       });
+      collectSearchResults(response.content, search);
+
+      // A long search turn can pause; sending it back lets Claude carry on.
+      if ((response.stop_reason as string) === "pause_turn") {
+        messages.push({ role: "assistant", content: response.content as any });
+        continue;
+      }
 
       const toolUse = response.content.find(
         (block): block is Anthropic.ToolUseBlock => block.type === "tool_use",
@@ -156,7 +219,11 @@ export class IdentifyService {
         if (submitted !== null && submitted !== chosenCategory && categoryIds.has(submitted)) {
           ({ conditions, aspects } = await this.lookUp(details, submitted));
         }
-        const identification = parseIdentification(raw, { categoryIds, conditions, aspects });
+        const identification = parseIdentification(raw, { categoryIds, conditions, aspects }, search);
+        const note = lookupNote(search, identification.lookedUp, searchUnavailable);
+        if (note) {
+          identification.notes.push(note);
+        }
         return { identification, aspects: identification.categoryId === null ? [] : aspects };
       }
 
@@ -176,7 +243,7 @@ export class IdentifyService {
         result = { error: `${requested} isn't in the list; choose one of the listed numbers, or null.` };
       }
 
-      messages.push({ role: "assistant", content: response.content });
+      messages.push({ role: "assistant", content: response.content as any });
       messages.push({
         role: "user",
         content: [{ type: "tool_result", tool_use_id: toolUse.id, content: JSON.stringify(result) }],
