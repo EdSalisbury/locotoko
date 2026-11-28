@@ -1,6 +1,7 @@
 // The parts of identifying a draft from photos that don't talk to Claude,
 // eBay or the database, kept apart so they can be tested on their own.
 import { normalizeGtin } from "./gtin";
+import { Completeness, Included, describeCompleteness, parseIncluded } from "./completeness";
 import {
   UNGRADED_CONDITION_ID,
   categoryTakesCardCondition,
@@ -151,6 +152,7 @@ export interface RawIdentification {
   unplaced?: unknown;
   lookedUp?: unknown;
   packed?: unknown;
+  included?: unknown;
 }
 
 // The packed parcel as identifying estimates it: whole inches, pounds and
@@ -186,6 +188,11 @@ export interface Identification {
   lookedUp: LookedUpFact[];
   // The packed size and weight, estimated; null when there's no usable one.
   packed: PackedEstimate | null;
+  // What's included, piece by piece, and the honest wording that follows
+  // ("Complete in Case (CIB)" only when every piece was seen); null when
+  // identifying didn't say.
+  included: Included | null;
+  completeness: Completeness | null;
 }
 
 function asText(value: unknown): string {
@@ -346,6 +353,13 @@ export function parseIdentification(
 
   const lookedUp = parseLookups(raw.lookedUp, search);
   const packed = parsePacked(raw.packed);
+  // What's included becomes facts for the writing, kept with the photo notes
+  // (so Edit Item's Generate gets them too).
+  const included = parseIncluded(raw.included);
+  const completeness = describeCompleteness(included);
+  if (completeness) {
+    readings.push(...completeness.facts);
+  }
   if (!packed) {
     notes.push("No usable packed size and weight estimate; shipping size and weight left blank.");
   }
@@ -361,6 +375,8 @@ export function parseIdentification(
     notes,
     lookedUp,
     packed,
+    included,
+    completeness,
   };
 }
 

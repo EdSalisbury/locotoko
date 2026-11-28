@@ -208,6 +208,47 @@ describe("drafts from photos", () => {
     expect(lookups).toEqual(["Released in 1976 (discogs.com)", "Released on Harbor Records (discogs.com)"]);
   });
 
+  it("writes it again when an item that isn't complete comes back called complete", async () => {
+    const submit = JSON.parse(JSON.stringify(claudeLp.submitItem));
+    submit.content[0].input.included = {
+      kind: "other",
+      pieces: [
+        { piece: "record", seen: "seen" },
+        { piece: "picture sleeve", seen: "seen" },
+        { piece: "lyric insert", seen: "missing" },
+      ],
+    };
+    const answers = [
+      { ...claudeLp.generateListing, title: "The Velvet Tides Midnight Harbor LP 1976 Complete" },
+      { ...claudeLp.generateListing, title: "The Velvet Tides Midnight Harbor LP 1976, No Lyric Insert" },
+    ];
+    const { service, prisma, anthropic } = setup({
+      claude: [claudeLp.chooseCategory, submit],
+      generate: async () => answers.shift(),
+    });
+    await service.createDraft("riley", lpPhotos(), "L-3");
+    await service.idle();
+    expect(anthropic.generateListing).toHaveBeenCalledTimes(2);
+    const [, , firstNotes] = anthropic.generateListing.mock.calls[0] as any[];
+    expect(firstNotes).toContain("Missing (the photos show it isn't there): lyric insert");
+    const [, , retryNotes] = anthropic.generateListing.mock.calls[1] as any[];
+    expect(retryNotes.at(-1)).toContain("call it: No Lyric Insert");
+    expect(prisma.items[0].title).toBe("The Velvet Tides Midnight Harbor LP 1976, No Lyric Insert");
+    expect(prisma.items[0].identifyNotes).toContain("Not complete: never call it complete");
+  });
+
+  it("doesn't write it again when a complete item is called complete", async () => {
+    const submit = JSON.parse(JSON.stringify(claudeLp.submitItem));
+    submit.content[0].input.included = { kind: "other", pieces: [{ piece: "record", seen: "seen" }] };
+    const { service, anthropic } = setup({
+      claude: [claudeLp.chooseCategory, submit],
+      generate: async () => ({ ...claudeLp.generateListing, title: "Midnight Harbor LP Complete" }),
+    });
+    await service.createDraft("riley", lpPhotos(), "L-4");
+    await service.idle();
+    expect(anthropic.generateListing).toHaveBeenCalledTimes(1);
+  });
+
   it("uses the owner named The Hoard when there is one", async () => {
     const owners = [...demoOwners, { id: "hoard", name: "The Hoard", rate: "0" }];
     const { service, prisma } = setup({ owners });
