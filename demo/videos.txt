@@ -22,3 +22,4 @@
 0.58.0  Client moved to Vue 3 and bootstrap-vue-next: the new look
 0.59.0  API Keys page; drafts made from photos show Identifying… or why it failed
 0.62.0  Add Item and Edit Item share one form, in listing order
+0.64.0  Items list updates itself: new drafts appear, Identifying rows finish
