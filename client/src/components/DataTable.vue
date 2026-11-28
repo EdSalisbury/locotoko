@@ -66,15 +66,21 @@ export default {
     defaultOrderColumn: { type: String, default: null },
     // true = ascending, false = descending (same meaning as the old table)
     defaultOrderDirection: { type: Boolean, default: true },
+    // Optional view to start from and follow: { filter, sortKey, sortDir
+    // ("asc"/"desc"; sortKey null for no sort), page }. Changes made in the
+    // table come back as update:state, so a page can keep the view (the items
+    // list keeps it in its address).
+    state: { type: Object, default: null },
   },
-  emits: ["cellDataModified"],
+  emits: ["cellDataModified", "update:state"],
   data() {
+    const sortBy = this.defaultOrderColumn
+      ? [{ key: this.defaultOrderColumn, order: this.defaultOrderDirection ? "asc" : "desc" }]
+      : [];
     return {
-      filterKey: "",
-      page: 1,
-      sortBy: this.defaultOrderColumn
-        ? [{ key: this.defaultOrderColumn, order: this.defaultOrderDirection ? "asc" : "desc" }]
-        : [],
+      filterKey: this.state?.filter ?? "",
+      page: this.state?.page ?? 1,
+      sortBy: this.state && this.state.sortKey !== undefined ? this.sortFromState(this.state) : sortBy,
     };
   },
   computed: {
@@ -91,11 +97,66 @@ export default {
     },
   },
   watch: {
-    filterKey() {
-      this.page = 1;
+    filterKey(value, old) {
+      // A new filter starts on page 1 (not when the view was handed in).
+      if (!this.applyingState && value !== old) {
+        this.page = 1;
+      }
+      this.emitState();
+    },
+    page() {
+      this.emitState();
+    },
+    sortBy: {
+      handler() {
+        this.emitState();
+      },
+      deep: true,
+    },
+    // A page past the last one (rows left the view) shows the last page.
+    rowCount() {
+      this.clampPage();
+    },
+    state: {
+      handler(state) {
+        if (!state) return;
+        this.applyingState = true;
+        if ((state.filter ?? "") !== this.filterKey) this.filterKey = state.filter ?? "";
+        if ((state.page ?? 1) !== this.page) this.page = state.page ?? 1;
+        const sortBy = this.sortFromState(state);
+        if (JSON.stringify(sortBy) !== JSON.stringify(this.sortBy)) this.sortBy = sortBy;
+        this.$nextTick(() => {
+          this.applyingState = false;
+        });
+      },
+      deep: true,
     },
   },
   methods: {
+    sortFromState(state) {
+      return state.sortKey ? [{ key: state.sortKey, order: state.sortDir === "asc" ? "asc" : "desc" }] : [];
+    },
+    currentState() {
+      const sort = (this.sortBy || []).find((entry) => entry.order === "asc" || entry.order === "desc");
+      return {
+        filter: this.filterKey || "",
+        sortKey: sort ? sort.key : null,
+        sortDir: sort ? sort.order : "desc",
+        page: this.page,
+      };
+    },
+    emitState() {
+      if (this.state) {
+        this.$emit("update:state", this.currentState());
+      }
+    },
+    clampPage() {
+      if (!this.paginated) return;
+      const last = Math.max(1, Math.ceil(this.rowCount / this.pageSize));
+      if (this.page > last && this.values.length) {
+        this.page = last;
+      }
+    },
     matchesFilter(item, filter) {
       const needle = String(filter ?? "").toLowerCase();
       if (!needle) {

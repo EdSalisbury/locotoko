@@ -23,7 +23,7 @@
           </div>
         </template>
         <template #cell(actions)="data">
-          <router-link :to="'/editItem/' + data.item.id">
+          <router-link :to="{ path: '/editItem/' + data.item.id, query: $route.query.back ? { back: $route.query.back } : {} }">
             <b-button class="p-1 m-1" variant="primary">
               <i class="bi bi-pencil-fill" />
             </b-button>
@@ -43,6 +43,7 @@
 import api from "../../api";
 import itemUtils from "./itemUtils";
 import ImageView from "@/components/ImageView";
+import { returnPath } from "@/listView";
 
 export default {
   components: {
@@ -127,7 +128,7 @@ export default {
       const response = await api.deleteItem(this.token, id);
       if (response.ok) {
         this.$toast.success("Deleted item successfully");
-        this.$router.push({ path: "/items" });
+        this.$router.push(returnPath(this.$route));
       } else {
         this.$toast.error("Unable to delete item");
         console.error(response);

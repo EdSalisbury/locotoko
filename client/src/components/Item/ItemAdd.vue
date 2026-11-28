@@ -27,6 +27,7 @@
         />
 
         <b-button type="submit" variant="primary" style="margin-top: 10px">Add</b-button>
+        <b-button variant="secondary" style="margin-top: 10px" class="ms-2" @click="cancel">Cancel</b-button>
       </b-form>
     </b-card-body>
   </b-card>
@@ -36,6 +37,7 @@
 import ItemForm from "./ItemForm.vue";
 import api from "@/api";
 import util from "@/util";
+import { returnPath } from "@/listView";
 import { takesCardCondition } from "@/cardCondition";
 import axios from "axios";
 
@@ -152,6 +154,10 @@ export default {
     this.updateCalculatedShipping();
   },
   methods: {
+    // Back to the list view this page was opened from, without adding.
+    cancel() {
+      this.$router.push(returnPath(this.$route));
+    },
     async generatePrompt() {
       try {
         const enrichedPrompt = await this.enrichPromptWithScryfall(this.form.prompt);
@@ -436,7 +442,7 @@ export default {
       try {
         await api.createItem(this.token, this.payload);
         this.$toast.success("Add Item Successful");
-        this.$router.push({ path: "/items" });
+        this.$router.push(returnPath(this.$route));
       } catch (err) {
         this.$toast.error("Add Item Unsuccessful!<br />Reasons:<br />" + err.response.data.ShortMessage, {
           duration: 0,
