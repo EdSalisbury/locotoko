@@ -49,7 +49,7 @@ Rules:
 - UPC: only a barcode number you can actually read in a photo, digit for digit. If none is legible, leave it null.
 - Condition: pick from the category's conditions only if the photos show it plainly (sealed, a visibly used copy); otherwise null.
 - Item specifics: use the category's names exactly; for ones with allowed values, use one of those values.
-- Anything useful you read but couldn't place (an edition note, a printing, a defect, a serial number, rental stickers) goes in unplaced, as short plain phrases about this copy.
+- Anything useful you read but couldn't place (an edition note, a printing, a defect, a serial number, rental stickers) goes in unplaced, as short plain statements of fact about this copy ("Standard black-label release, not Greatest Hits", "Disc has no visible scratches"), never about the photos ("the photos show", "shown from both sides", "it looks like", "visible in the photos"). What the photos can't settle is left out, not hedged.
 - included: before calling anything complete, go through the photos piece by piece and record what's actually there. Never write "complete" or "CIB" anywhere yourself; Locotoko works that out from included.
   - Games (disc, cartridge or game card): the media itself, the case, the cover art and the manual, each "seen", "missing" (the photos show it isn't there, such as an open case with no manual) or "unsure" (the photos can't settle it, such as a manual that could be under the disc, or a back cover that isn't shown).
   - The case: "original" (the game's own kind of case), "rental" (a Blockbuster, Hollywood Video or other rental case; name the store), "generic" (a plain replacement case) or "unsure".

@@ -78,6 +78,20 @@ describe("writing the listing with structured output", () => {
     ]);
   });
 
+  it("returns no emoji in the title or description, whatever the global rules asked for", async () => {
+    const withEmoji = {
+      ...listing,
+      title: "🎵 Midnight Harbor LP 1976",
+      description: "A 1976 pressing.\n\nWhat's included:\n💿 1x LP\n📄 1x lyric insert",
+    };
+    const { service, create } = setup(message([{ type: "text", text: JSON.stringify(withEmoji) }]));
+    (service as any).listingRules = "Use emojis in place of bullet point dashes.";
+    const result = await service.generateListing("Midnight Harbor LP", []);
+    expect(result.title).toBe("Midnight Harbor LP 1976");
+    expect(result.description).toBe("A 1976 pressing.\n\nWhat's included:\n- 1x LP\n- 1x lyric insert");
+    expect((create.mock.calls[0] as any[])[0].system).toContain("Never use emoji.");
+  });
+
   it("fails plainly when Claude declines or is cut off", async () => {
     await expect(setup(message([], "refusal")).service.generateListing("x", [])).rejects.toThrow(
       "Claude declined to write the listing",

@@ -84,8 +84,8 @@ function gameCompleteness(g: GameIncluded): Completeness {
       complete: true,
       wording: "Complete in Case (CIB)",
       facts: [
-        `What's included, checked piece by piece in the photos: 1x ${mediaLower}, 1x original case with its original cover art, 1x manual`,
-        "Complete: every piece (the " + mediaLower + ", the original case, the original cover art and the manual) is in the photos, so it can be called Complete in Case (CIB).",
+        `What's included, checked piece by piece: 1x ${mediaLower}, 1x original case with its original cover art, 1x manual`,
+        "Complete: every piece (the " + mediaLower + ", the original case, the original cover art and the manual) is there, so it can be called Complete in Case (CIB).",
       ],
     };
   }
@@ -162,6 +162,14 @@ function gameCompleteness(g: GameIncluded): Completeness {
   return { complete: false, wording, facts: notCompleteFacts(wording, included, missing, notShown, condition) };
 }
 
+// Pieces the photos can't settle: the listing leaves them out entirely, with
+// no claim either way and no "not shown" sentence.
+export const UNCONFIRMED_PREFIX =
+  "Can't be confirmed, so leave it out of the listing entirely (don't mention it at all, not even as not shown or not pictured):";
+// How drafts identified before v0.70.0 saved the same fact (Edit Item's
+// Generate still sends those saved notes).
+export const LEGACY_UNCONFIRMED_PREFIX = "Not shown in the photos, so don't list it as included or claim it either way:";
+
 function notCompleteFacts(
   wording: string,
   included: string[],
@@ -170,11 +178,9 @@ function notCompleteFacts(
   condition: string[],
 ): string[] {
   const facts: string[] = [];
-  if (included.length) facts.push(`What's included, checked piece by piece in the photos: ${included.join(", ")}`);
-  if (missing.length) facts.push(`Missing (the photos show it isn't there): ${missing.join(", ")}`);
-  if (notShown.length) {
-    facts.push(`Not shown in the photos, so don't list it as included or claim it either way: ${notShown.join(", ")}`);
-  }
+  if (included.length) facts.push(`What's included, checked piece by piece: ${included.join(", ")}`);
+  if (missing.length) facts.push(`Missing (confirmed not there): ${missing.join(", ")}`);
+  if (notShown.length) facts.push(`${UNCONFIRMED_PREFIX} ${notShown.join(", ")}`);
   for (const line of condition) facts.push(`For Condition: ${line}`);
   facts.push(`Not complete: never call it complete, CIB or "complete in case" anywhere. Describe it as: ${wording}.`);
   return facts;
@@ -189,8 +195,8 @@ function otherCompleteness(pieces: { piece: string; seen: Seen }[]): Completenes
       complete: true,
       wording: "Complete",
       facts: [
-        `What's included, checked piece by piece in the photos: ${seen.join(", ")}`,
-        "Complete: every piece is in the photos, so it can be called complete.",
+        `What's included, checked piece by piece: ${seen.join(", ")}`,
+        "Complete: every piece is there, so it can be called complete.",
       ],
     };
   }

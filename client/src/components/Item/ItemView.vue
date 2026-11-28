@@ -12,6 +12,10 @@
           </a>
         </template>
 
+        <template #cell(ebayConditionId)="data">
+          {{ conditionLabel(data.item) }}
+        </template>
+
         <template #cell(description)="data">
           <div style="white-space: pre">
             {{ data.item.description }}
@@ -44,6 +48,8 @@ import api from "../../api";
 import itemUtils from "./itemUtils";
 import ImageView from "@/components/ImageView";
 import { returnPath } from "@/listView";
+import util from "@/util";
+import { conditionName } from "@/cardCondition";
 
 export default {
   components: {
@@ -52,6 +58,7 @@ export default {
   data() {
     return {
       item: [{}],
+      conditions: [],
       fields: [
         { key: "title", label: "Title" },
         { key: "quantity", label: "Quantity" },
@@ -116,8 +123,24 @@ export default {
       this.$router.push({ path: "/login" });
     }
     this.item = [await api.getItem(this.token, itemId)];
+    await this.loadConditions(this.item[0].ebayCategoryId);
   },
   methods: {
+    // The category's condition names, so the page shows "Very Good", not 4000.
+    async loadConditions(categoryId) {
+      const id = Number(categoryId) || 0;
+      if (!id) {
+        return;
+      }
+      try {
+        this.conditions = await util.getEbayConditionOptions(this.token, id);
+      } catch (err) {
+        console.error(err);
+      }
+    },
+    conditionLabel(item) {
+      return conditionName(item, this.conditions);
+    },
     async listItem(id) {
       await itemUtils.listItem(id, this);
     },

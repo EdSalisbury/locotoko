@@ -1,4 +1,4 @@
-import { claimsComplete, describeCompleteness, parseIncluded } from "./completeness";
+import { UNCONFIRMED_PREFIX, claimsComplete, describeCompleteness, parseIncluded } from "./completeness";
 import { parseIdentification } from "./identify";
 
 // Identify answers' included part, written by hand in the documented shape.
@@ -32,7 +32,7 @@ describe("what's included, and how to put it", () => {
     const result = wordingOf({ manual: "missing" });
     expect(result.complete).toBe(false);
     expect(result.wording).toBe("Disc and Case, No Manual");
-    expect(result.facts.join("\n")).toContain("Missing (the photos show it isn't there): manual");
+    expect(result.facts.join("\n")).toContain("Missing (confirmed not there): manual");
     expect(claimsComplete(result.wording)).toBe(false);
   });
 
@@ -66,8 +66,11 @@ describe("what's included, and how to put it", () => {
     expect(result.wording).toBe("Disc and Case");
     expect(result.wording).not.toContain("Manual");
     const facts = result.facts.join("\n");
-    expect(facts).toContain("Not shown in the photos, so don't list it as included or claim it either way: manual");
+    expect(facts).toContain(`${UNCONFIRMED_PREFIX} manual`);
+    expect(facts).toContain("leave it out of the listing entirely");
     expect(facts).not.toContain("1x manual");
+    // Nothing about the photos: that wording spilled into whole descriptions.
+    expect(facts).not.toMatch(/in the photos|photos show/i);
   });
 
   it("says Disc Only without a case, and a cartridge is a cartridge", () => {

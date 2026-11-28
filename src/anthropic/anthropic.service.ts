@@ -2,7 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import Anthropic from "@anthropic-ai/sdk";
 import { normalizeSpecificValue } from "./specifics-normalizer";
-import { LISTING_SCHEMA, listingSystemPrompt, listingUserPrompt, parseListingAnswer } from "./listing-prompt";
+import { LISTING_SCHEMA, listingSystemPrompt, listingUserPrompt, parseListingAnswer, stripEmoji } from "./listing-prompt";
 
 @Injectable()
 export class AnthropicService {
@@ -93,6 +93,9 @@ export class AnthropicService {
 
         try {
             const result = parseListingAnswer(response.content);
+            // No emoji in a title or description, whatever the global rules say.
+            result.title = stripEmoji(result.title);
+            result.description = stripEmoji(result.description, true);
 
             console.log("🟢 Claude Response:", result);
 
